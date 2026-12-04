@@ -7525,9 +7525,9 @@ function fechaHora(iso){
   return d.toLocaleString('es-CL', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
 }
 // Motivo probable según qué cambió (solo sugerencia; la persona decide)
-function motivoProbable(base, curso27, sector27){
+function motivoProbable(base, curso27, sector27, cambioDir){
   if(!base) return '';
-  if(sector27 && sector27 !== base.sector) return 'domicilio';
+  if(cambioDir || (sector27 && sector27 !== base.sector)) return 'domicilio';
   if(curso27 && nivelDe(curso27) === nivelDe(base.curso)) return 'repite';
   if(curso27 && jornadaDe(curso27) !== jornadaDe(base.curso)) return 'jornada';
   return 'otro';
@@ -7562,13 +7562,27 @@ function posiblesHermanos(nombre, excluirInscId){
     const i = inscPorAlumno(a.id);
     res.push({nombre:a.nombre, curso:(i && i.curso_2027) || a.curso,
       sector:(i && i.sector_2027) || a.sector, familia_id:(i && i.familia_id) || a.familia_id || null,
-      fuente: i ? 'inscrito 2027' : 'alumno 2026'});
+      fuente: i ? 'inscrito 2027' : 'alumno 2026',
+      direccion:(i && i.direccion) || a.direccion_2026 || '', telefono:(i && i.telefono) || a.telefono || a.telefono_2026 || '',
+      apoderado:(i && i.apoderado) || a.apoderado || ''});
   });
   ST.insc.forEach(i => {
     if(i.alumno_2026_id || i.id === excluirInscId || apellidos(i.nombre) !== ap || norm(i.nombre) === norm(nombre)) return;
-    res.push({nombre:i.nombre, curso:i.curso_2027, sector:i.sector_2027, familia_id:i.familia_id || null, fuente:'nuevo 2027'});
+    res.push({nombre:i.nombre, curso:i.curso_2027, sector:i.sector_2027, familia_id:i.familia_id || null, fuente:'nuevo 2027',
+      direccion:i.direccion || '', telefono:i.telefono || '', apoderado:i.apoderado || ''});
   });
   return res;
+}
+
+// Contacto ya confirmado en 2027 por un hermano (misma familia): es el dato más reciente
+function contactoFamilia2027(a){
+  if(!a || !a.familia_id) return null;
+  const her = ST.base.filter(x => x.familia_id === a.familia_id && x.id !== a.id);
+  for(const x of her){
+    const i = inscPorAlumno(x.id);
+    if(i && i.estado !== 'desiste' && (i.direccion || i.telefono)) return {nombre:x.nombre, direccion:i.direccion || '', telefono:i.telefono || '', apoderado:i.apoderado || ''};
+  }
+  return null;
 }
 
 // ── Carga desde Supabase ─────────────────────────────────────────
@@ -7576,10 +7590,14 @@ async function cargar(){
   if(ST.cargando) return;
   ST.cargando = true; ST.error = '';
   try{
+    const COLS = 'id,nombre,curso,sector,jornada,familia_id,baja_fecha,apoderado,telefono';
+    const leerBase = cols => sbSelectAll(() => _sb.from('alumnos_base_2026').select(cols).order('nombre').order('id'));
     const [base, insc] = await Promise.all([
-      sbSelectAll(() => _sb.from('alumnos_base_2026')
-        .select('id,nombre,curso,sector,jornada,familia_id,baja_fecha,apoderado,telefono')
-        .order('nombre').order('id')),
+      // Con dirección/teléfono 2026 de la planilla; si esas columnas aún no existen, sigue sin ellas
+      leerBase(COLS + ',direccion_2026,telefono_2026').catch(err => {
+        if(err && (err.code === '42703' || /direccion_2026|telefono_2026/.test(err.message || ''))) return leerBase(COLS);
+        throw err;
+      }),
       sbSelectAll(() => _sb.from('inscripciones_2027').select('*')
         .order('hora_llegada').order('id'))
     ]);
@@ -7787,7 +7805,7 @@ function sinRenovarHtml(){
     <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Curso 2026</th><th>Sector 2026</th><th>Contacto 2026</th><th></th></tr></thead><tbody>` +
     rows.map(a => `<tr>
       <td><b>${e(a.nombre)}</b></td><td>${e(a.curso)}</td><td>${e(a.sector)}</td>
-      <td class="ins27-sub">${e([a.apoderado, a.telefono].filter(Boolean).join(' · ') || 'sin datos')}</td>
+      <td class="ins27-sub">${e([a.apoderado, a.telefono || a.telefono_2026, a.direccion_2026].filter(Boolean).join(' · ') || 'sin datos')}</td>
       <td><button class="btn btn-p btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Renovar →</button></td></tr>`).join('') +
     `</tbody></table></div></div>`;
 }
@@ -7815,10 +7833,16 @@ function abrirAntiguo(baseId){
   if(!a) return;
   const ya = inscPorAlumno(a.id);
   if(ya) return abrirEditar(ya.id);
-  abrirFicha({modo:'antiguo', base:a, insc:null, tipo:'antiguo', familia_id:a.familia_id || null}, {
+  // Prioridad del dato: hermano ya inscrito en 2027 (más reciente) → planilla 2026 → vacío
+  const fam = contactoFamilia2027(a);
+  const dir = (fam && fam.direccion) || a.direccion_2026 || '';
+  const tel = (fam && fam.telefono) || a.telefono || a.telefono_2026 || '';
+  const fuente = (fam && fam.direccion) ? `inscripción 2027 de ${fam.nombre}` : (a.direccion_2026 ? 'planilla de inscripción 2026' : '');
+  abrirFicha({modo:'antiguo', base:a, insc:null, tipo:'antiguo', familia_id:a.familia_id || null,
+      dirRef:a.direccion_2026 || '', fuenteDir:fuente}, {
     nombre:a.nombre, curso_2027:cursoSiguiente(a.curso), sector_2027:a.sector,
-    telefono:a.telefono || '', apoderado:a.apoderado || '', rut_alumno:'', rut_apoderado:'',
-    direccion:'', motivo_cambio:'', detalle_cambio:'', obs:'', estado:'inscrito'
+    telefono:tel, apoderado:a.apoderado || (fam && fam.apoderado) || '', rut_alumno:'', rut_apoderado:'',
+    direccion:dir, motivo_cambio:'', detalle_cambio:'', obs:'', estado:'inscrito'
   });
 }
 
@@ -7835,7 +7859,8 @@ function abrirEditar(inscId){
   if(!i) return;
   const base = i.alumno_2026_id ? (ST.base.find(a => a.id === i.alumno_2026_id) || null) : null;
   abrirFicha({modo: i.alumno_2026_id ? 'antiguo' : 'nuevo', base, insc:i, tipo:i.tipo,
-    familia_id:i.familia_id || null, descartado: i.tipo === 'nuevo'}, {
+    familia_id:i.familia_id || null, descartado: i.tipo === 'nuevo',
+    dirRef:(base && base.direccion_2026) || '', fuenteDir:''}, {
     nombre:i.nombre, curso_2027:i.curso_2027 || '', sector_2027:i.sector_2027 || '',
     telefono:i.telefono || '', apoderado:i.apoderado || '', rut_alumno:i.rut_alumno || '',
     rut_apoderado:i.rut_apoderado || '', direccion:i.direccion || '', motivo_cambio:i.motivo_cambio || '',
@@ -7860,6 +7885,7 @@ function fichaHtml(ctx, v){
     h += `<div class="ins27-box">
       <div><b>${e(a.nombre)}</b> ${badgeTipo('antiguo')}</div>
       <div class="ins27-sub">2026: ${e(a.curso)} · ${e(a.sector)} · ${e(a.jornada || jornadaDe(a.curso))}${a.baja_fecha ? ' · dado de baja en 2026' : ''}</div>
+      <div class="ins27-sub">Dirección 2026: ${a.direccion_2026 ? `<b>${e(a.direccion_2026)}</b>` : '<i>no registrada</i>'}</div>
       ${fam.length ? `<div class="ins27-sub" style="margin-top:4px">Hermanos: ${fam.map(x => {
         const ix = inscPorAlumno(x.id);
         return `${e(x.nombre)} (${ix ? '✓ inscrito' : 'pendiente'})`;
@@ -7893,7 +7919,9 @@ function fichaHtml(ctx, v){
       <div class="fg"><label>RUT alumno (opcional)</label><input id="ins27RutA" value="${e(v.rut_alumno)}" placeholder="12.345.678-9"></div>
       <div class="fg"><label>RUT apoderado (opcional)</label><input id="ins27RutP" value="${e(v.rut_apoderado)}" placeholder="12.345.678-9"></div>
     </div>
-    <div class="fg"><label>Dirección</label><input id="ins27Dir" value="${e(v.direccion)}" placeholder="Calle, número, villa o parcela"></div>
+    <div class="fg"><label>Dirección${ctx.modo === 'antiguo' && ctx.dirRef ? ' (confirmar con el apoderado)' : ''}</label>
+      <input id="ins27Dir" value="${e(v.direccion)}" placeholder="Calle, número, villa o parcela" ${ctx.modo === 'antiguo' ? 'oninput="INS27.cambio()"' : ''}>
+      ${ctx.fuenteDir ? `<div class="ins27-sub">Precargada desde ${e(ctx.fuenteDir)}.</div>` : ''}</div>
     <div class="fg"><label>Observaciones</label><textarea id="ins27Obs">${e(v.obs)}</textarea></div>
     ${ctx.insc ? `<div class="fg"><label>Estado</label><select id="ins27Estado">
       ${Object.entries(ESTADOS).map(([k, t]) => `<option value="${k}" ${v.estado === k ? 'selected' : ''}>${e(t)}</option>`).join('')}
@@ -7912,24 +7940,35 @@ function cambio(){
   const sug = cursoSiguiente(a.curso);
   const cambioCurso = curso !== sug;
   const cambioSector = !!sector && sector !== a.sector;
-  const hay = cambioCurso || cambioSector;
+  const cambioDir = dirCambio(ctx);
+  const hay = cambioCurso || cambioSector || cambioDir;
   const box = document.getElementById('ins27Cambio');
   const wrap = document.getElementById('ins27MotivoWrap');
   if(hay){
     const partes = [];
     if(cambioCurso) partes.push(curso ? `curso ${sug || '(egresa)'} → ${curso}` : 'falta elegir curso 2027');
     if(cambioSector) partes.push(`sector ${a.sector} → ${sector}`);
+    if(cambioDir) partes.push('dirección distinta a la de 2026');
     box.className = 'ins27-warn';
     box.innerHTML = `⚠ Hay cambios respecto de 2026: ${e(partes.join(' · '))}. Indica el motivo.`;
     wrap.style.display = '';
     const mot = document.getElementById('ins27Motivo');
-    if(mot && !mot.value && curso) mot.value = motivoProbable(a, curso, sector);
+    if(mot && !mot.value && curso) mot.value = motivoProbable(a, curso, sector, cambioDir);
   }else{
     box.className = 'ins27-ok';
-    box.innerHTML = `✓ Sin cambios: pasa a <b>${e(curso)}</b> (${e(jornadaDe(curso))}) y sigue en <b>${e(sector || a.sector)}</b>.` +
+    box.innerHTML = `✓ Sin cambios: pasa a <b>${e(curso)}</b> (${e(jornadaDe(curso))}), sigue en <b>${e(sector || a.sector)}</b>` +
+      (ctx.dirRef ? ' y con la <b>misma dirección</b>.' : '.') +
       (sector ? '' : ' <i>Sector pendiente de revisar.</i>');
     wrap.style.display = 'none';
   }
+}
+
+// La dirección cuenta como cambio solo si había una de referencia en 2026 y ahora es distinta
+// (se ignoran mayúsculas, tildes y espacios). Completar una dirección vacía no es cambio.
+function dirCambio(ctx){
+  if(!ctx || !ctx.dirRef) return false;
+  const actual = val('ins27Dir');
+  return !!actual && norm(actual) !== norm(ctx.dirRef);
 }
 
 // Nuevo: duplicados y posibles hermanos por apellidos
@@ -7970,6 +8009,11 @@ function aplicarHermano(k){
   ctx.familia_id = x.familia_id || null;
   ctx.descartado = false;
   if(x.sector) document.getElementById('ins27Sector').value = x.sector;
+  // Hermanos suelen compartir dirección, teléfono y apoderado: se copian solo si el campo está vacío
+  [['ins27Dir', x.direccion], ['ins27Tel', x.telefono], ['ins27Apod', x.apoderado]].forEach(([id, v]) => {
+    const f = document.getElementById(id);
+    if(f && !f.value.trim() && v) f.value = v;
+  });
   const obs = document.getElementById('ins27Obs');
   const nota = `Hermano/a de ${x.nombre}`;
   if(obs && !obs.value.includes(nota)) obs.value = obs.value ? `${nota}. ${obs.value}` : nota;
@@ -8003,7 +8047,7 @@ async function guardar(){
 
   let hubo = false, motivo = null, detalle = null;
   if(esAnt){
-    hubo = curso !== cursoSiguiente(ctx.base.curso) || (!!sector && sector !== ctx.base.sector);
+    hubo = curso !== cursoSiguiente(ctx.base.curso) || (!!sector && sector !== ctx.base.sector) || dirCambio(ctx);
     motivo = hubo ? (val('ins27Motivo') || null) : null;
     detalle = hubo ? (val('ins27Detalle') || null) : null;
   }
@@ -8122,7 +8166,8 @@ function filasExport(){
 }
 function filasSinRenovar(){
   return sinRenovar().map(a => ({'Nombre': a.nombre, 'Curso 2026': a.curso, 'Sector 2026': a.sector,
-    'Curso 2027 sugerido': cursoSiguiente(a.curso), 'Apoderado 2026': a.apoderado || '', 'Teléfono 2026': a.telefono || ''}));
+    'Curso 2027 sugerido': cursoSiguiente(a.curso), 'Apoderado 2026': a.apoderado || '',
+    'Teléfono 2026': a.telefono || a.telefono_2026 || '', 'Dirección 2026': a.direccion_2026 || ''}));
 }
 function sello(){
   const d = new Date(), p = n => String(n).padStart(2, '0');
