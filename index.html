@@ -7540,6 +7540,10 @@ const renovables    = () => ST.base.filter(a => !a.baja_fecha && !esEgreso(a.cur
 const sinRenovar    = () => renovables().filter(a => !inscPorAlumno(a.id));
 const egresan       = () => ST.base.filter(a => !a.baja_fecha && esEgreso(a.curso));
 const revisarSector = () => vigentes().filter(i => !i.sector_2027);
+// Columna nueva: si aún no existe en la base (undefined), se trata como "por confirmar"
+const jorPend       = i => i.jornada_por_confirmar !== false;
+const porConfirmar  = () => vigentes().filter(jorPend);
+const badgeJor      = i => jorPend(i) ? ' <span class="badge ins27-pend" title="La jornada la define el colegio">⏳ por confirmar</span>' : ' <span class="badge" style="background:var(--gr-bg);color:var(--gr)" title="Jornada confirmada">✓</span>';
 
 function buscarCoincidencias(q){
   const toks = norm(q).split(' ').filter(Boolean);
@@ -7644,12 +7648,14 @@ function render(){
   const nRev    = revisarSector().length;
   const nEsp    = ST.insc.filter(i => i.estado === 'en_espera').length;
   const nDes    = ST.insc.filter(i => i.estado === 'desiste').length;
+  const nJor    = porConfirmar().length;
 
   let h = `
   <div class="ins27-kpis">
     ${kpi('Antiguos renovados', `${nRenov} <small>/ ${nRenovables}</small>`, `${sinRenovar().length} sin renovar`)}
     ${kpi('Nuevos y hermanos', nNuevos, 'postulaciones nuevas')}
     ${kpi('Revisar sector', nRev, 'sin sector asignado', nRev ? 'var(--am)' : '')}
+    ${kpi('Jornada por confirmar', nJor, 'la define el colegio', nJor ? 'var(--am)' : '')}
     ${kpi('En espera', nEsp, 'sin cupo por ahora')}
     ${kpi('Desisten', nDes, 'no continúan')}
   </div>
@@ -7678,8 +7684,10 @@ function render(){
     ${tabBtn('inscritos', `Inscritos (${ST.insc.length})`)}
     ${tabBtn('sinrenovar', `Sin renovar (${sinRenovar().length})`)}
     ${tabBtn('revisar', `Revisar sector (${nRev})`)}
+    ${tabBtn('jornada', `Jornada por confirmar (${nJor})`)}
   </div>
-  ${ST.tab === 'sinrenovar' ? sinRenovarHtml() : ST.tab === 'revisar' ? listaHtml(revisarSector(), true) : listaHtml(ST.insc, false)}
+  ${ST.tab === 'sinrenovar' ? sinRenovarHtml() : ST.tab === 'revisar' ? listaHtml(revisarSector(), true)
+    : ST.tab === 'jornada' ? jornadaHtml() : listaHtml(ST.insc, false)}
   `;
   el.innerHTML = h;
 }
@@ -7710,14 +7718,14 @@ function resultadosHtml(){
       const i = r.i;
       return `<div class="ins27-row">
         <div><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}
-          <div class="ins27-sub">Inscrito 2027: ${e(i.curso_2027)} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(ESTADOS[i.estado] || i.estado)}</div></div>
+          <div class="ins27-sub">Inscrito 2027: ${e(i.curso_2027)}${jorPend(i) ? ' ⏳' : ''} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(ESTADOS[i.estado] || i.estado)}</div></div>
         <button class="btn btn-sm" onclick="INS27.abrirEditar('${i.id}')">Ver / editar</button></div>`;
     }
     const a = r.a, i = r.i;
     let estado, boton;
     if(i){
       estado = badge('✓ Inscrito 2027', 'var(--gr-bg)', 'var(--gr)') +
-        `<div class="ins27-sub">2027: ${e(i.curso_2027)} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(ESTADOS[i.estado] || i.estado)}</div>`;
+        `<div class="ins27-sub">2027: ${e(i.curso_2027)}${jorPend(i) ? ' ⏳ jornada por confirmar' : ''} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(ESTADOS[i.estado] || i.estado)}</div>`;
       boton = `<button class="btn btn-sm" onclick="INS27.abrirEditar('${i.id}')">Ver / editar</button>`;
     }else if(a.baja_fecha){
       estado = badge('Baja en 2026', 'var(--rd-bg)', 'var(--rd)');
@@ -7742,13 +7750,16 @@ function resumenSectoresHtml(){
     const del = vig.filter(i => (i.sector_2027 || '') === s);
     const m = del.filter(i => i.jornada_2027 === 'Mañana').length;
     const t = del.filter(i => i.jornada_2027 === 'Tarde').length;
+    const pm = del.filter(i => i.jornada_2027 === 'Mañana' && jorPend(i)).length;
+    const pt = del.filter(i => i.jornada_2027 === 'Tarde' && jorPend(i)).length;
     if(s === '' && !del.length) return '';
-    return `<tr><td>${s ? e(s) : '<i>Revisar sector</i>'}</td><td>${m}</td><td>${t}</td><td><b>${del.length}</b></td></tr>`;
+    const celda = (n, p) => `${n}${p ? ` <span class="ins27-sub">(⏳${p})</span>` : ''}`;
+    return `<tr><td>${s ? e(s) : '<i>Revisar sector</i>'}</td><td>${celda(m, pm)}</td><td>${celda(t, pt)}</td><td><b>${del.length}</b></td><td>${pm + pt || '—'}</td></tr>`;
   }).join('');
   return `<div class="card"><div class="card-head"><span>Inscritos vigentes por sector y jornada 2027</span>
-    <span style="font-weight:400">no incluye desisten</span></div>
+    <span style="font-weight:400">no incluye desisten · ⏳ = jornada asumida, aún no confirmada</span></div>
     <div class="card-body" style="overflow:auto"><table class="ins27-tab">
-    <thead><tr><th>Sector</th><th>Mañana</th><th>Tarde</th><th>Total</th></tr></thead>
+    <thead><tr><th>Sector</th><th>Mañana</th><th>Tarde</th><th>Total</th><th>⏳ Por confirmar</th></tr></thead>
     <tbody>${filas}</tbody></table></div></div>`;
 }
 
@@ -7784,7 +7795,7 @@ function listaHtml(lista, soloRevisar){
       <td style="white-space:nowrap">${e(fechaHora(i.hora_llegada))}</td>
       <td><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}
         ${i.hubo_cambio ? badge('Cambio: ' + (MOTIVOS[i.motivo_cambio] || i.motivo_cambio || ''), 'var(--am-bg)', 'var(--am)') : ''}</td>
-      <td style="white-space:nowrap">${e(i.curso_2026 || '—')} → <b>${e(i.curso_2027)}</b> <span class="ins27-sub">${e(i.jornada_2027 || '')}</span></td>
+      <td style="white-space:nowrap">${e(i.curso_2026 || '—')} → <b>${e(i.curso_2027)}</b> <span class="ins27-sub">${e(i.jornada_2027 || '')}</span>${badgeJor(i)}</td>
       <td>${i.sector_2027 ? e(i.sector_2027) : badge('Revisar', 'var(--am-bg)', 'var(--am)')}</td>
       <td style="white-space:nowrap">${e(i.telefono || '')}</td>
       <td><select class="ins27-sel" onchange="INS27.estado('${i.id}', this.value)">
@@ -7808,6 +7819,66 @@ function sinRenovarHtml(){
       <td class="ins27-sub">${e([a.apoderado, a.telefono || a.telefono_2026, a.direccion_2026].filter(Boolean).join(' · ') || 'sin datos')}</td>
       <td><button class="btn btn-p btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Renovar →</button></td></tr>`).join('') +
     `</tbody></table></div></div>`;
+}
+
+// ── Jornada por confirmar ────────────────────────────────────────
+function jornadaHtml(){
+  let rows = porConfirmar();
+  if(ST.fSector === '_rev') rows = rows.filter(i => !i.sector_2027);
+  else if(ST.fSector) rows = rows.filter(i => i.sector_2027 === ST.fSector);
+  rows.sort((a, b) => String(a.sector_2027 || '~').localeCompare(String(b.sector_2027 || '~')) ||
+    String(a.curso_2027).localeCompare(String(b.curso_2027)) || norm(a.nombre).localeCompare(norm(b.nombre)));
+  const filtro = `<div class="ins27-acts" style="margin-bottom:8px">
+    <select class="ins27-sel" onchange="INS27.setSector(this.value)">
+      <option value="">Todos los sectores</option>
+      ${SECTORES.map(s => `<option ${ST.fSector === s ? 'selected' : ''}>${e(s)}</option>`).join('')}
+      <option value="_rev" ${ST.fSector === '_rev' ? 'selected' : ''}>Revisar sector</option>
+    </select>
+    <span class="ins27-sub">Cuando el colegio publique los cursos 2027, confirma cada alumno con A (mañana) o B (tarde).
+      Si cambia la letra, queda registrado como cambio de jornada.</span></div>`;
+  if(!rows.length) return `<div class="card"><div class="card-body">${filtro}<div class="ins27-hint">No hay jornadas por confirmar.</div></div></div>`;
+  return `<div class="card"><div class="card-body" style="overflow:auto">${filtro}
+    <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Sector 2027</th><th>Curso asumido</th><th>Confirmar según el colegio</th></tr></thead><tbody>` +
+    rows.map(i => {
+      const niv = nivelDe(i.curso_2027), l = String(i.curso_2027).slice(-1);
+      const b = (letra) => `<button class="btn btn-sm ${letra === l ? 'btn-p' : ''}" onclick="INS27.confirmarJornada('${i.id}','${letra}')">${e(niv + letra)} · ${letra === 'A' ? 'Mañana' : 'Tarde'}</button>`;
+      return `<tr><td><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}</td><td>${e(i.sector_2027 || 'Revisar')}</td>
+        <td>${e(i.curso_2027)} <span class="ins27-sub">${e(i.jornada_2027 || '')}</span></td>
+        <td style="white-space:nowrap">${b('A')} ${b('B')}</td></tr>`;
+    }).join('') + `</tbody></table></div></div>`;
+}
+
+async function confirmarJornada(id, letra){
+  const i = ST.insc.find(x => x.id === id);
+  if(!i) return;
+  const nuevo = nivelDe(i.curso_2027) + letra;
+  const upd = {curso_2027: nuevo, jornada_por_confirmar: false};
+  if(i.tipo === 'antiguo' && i.curso_2026){
+    const base = ST.base.find(a => a.id === i.alumno_2026_id) || null;
+    const cambioCurso = nuevo !== cursoSiguiente(i.curso_2026);
+    const cambioSector = !!i.sector_2027 && i.sector_2027 !== i.sector_2026;
+    const cambioDir = !!(base && base.direccion_2026 && i.direccion && norm(i.direccion) !== norm(base.direccion_2026));
+    upd.hubo_cambio = cambioCurso || cambioSector || cambioDir;
+    if(upd.hubo_cambio){
+      upd.motivo_cambio = i.motivo_cambio || (cambioCurso ? 'jornada' : 'domicilio');
+      upd.detalle_cambio = (nuevo !== i.curso_2027)
+        ? [i.detalle_cambio, 'Jornada definida por el colegio'].filter(Boolean).join(' · ')
+        : (i.detalle_cambio || null);
+    }else{
+      upd.motivo_cambio = null; upd.detalle_cambio = null;
+    }
+  }
+  const {data, error} = await _sb.from('inscripciones_2027').update(upd).eq('id', id).select().single();
+  if(error || !data){
+    console.error('[Inscripción 2027] confirmar jornada:', error);
+    alert('No se pudo confirmar la jornada: ' + ((error && error.message) || 'error de conexión') +
+      (/jornada_por_confirmar/.test((error && error.message) || '') ? '. Falta crear la columna en Supabase.' : '. No se modificó nada.'));
+    return;
+  }
+  ST.insc[ST.insc.findIndex(x => x.id === id)] = data;
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027',
+    `Jornada confirmada · ${data.nombre} · ${i.curso_2027} → ${nuevo} (${jornadaDe(nuevo)})`); }catch(_){}
+  render();
 }
 
 // ── Ficha (modal) ────────────────────────────────────────────────
@@ -7864,7 +7935,8 @@ function abrirEditar(inscId){
     nombre:i.nombre, curso_2027:i.curso_2027 || '', sector_2027:i.sector_2027 || '',
     telefono:i.telefono || '', apoderado:i.apoderado || '', rut_alumno:i.rut_alumno || '',
     rut_apoderado:i.rut_apoderado || '', direccion:i.direccion || '', motivo_cambio:i.motivo_cambio || '',
-    detalle_cambio:i.detalle_cambio || '', obs:i.obs || '', estado:i.estado
+    detalle_cambio:i.detalle_cambio || '', obs:i.obs || '', estado:i.estado,
+    jornada_por_confirmar: i.jornada_por_confirmar
   });
 }
 
@@ -7896,6 +7968,8 @@ function fichaHtml(ctx, v){
       <div class="fg"><label>Curso 2027 *</label><select id="ins27Curso" onchange="INS27.cambio()">${optCursos(v.curso_2027)}</select></div>
       <div class="fg"><label>Sector 2027</label><select id="ins27Sector" onchange="INS27.cambio()">${optSectores(v.sector_2027)}</select></div>
     </div>
+    <label class="ins27-chk"><input type="checkbox" id="ins27JorPend" ${v.jornada_por_confirmar !== false ? 'checked' : ''}>
+      ⏳ Jornada por confirmar <span class="ins27-sub">(la define el colegio; desmarcar solo si ya está confirmada)</span></label>
     <div id="ins27MotivoWrap" class="ins27-g2" style="display:none">
       <div class="fg"><label>Motivo del cambio *</label><select id="ins27Motivo">
         <option value="">— Elegir —</option>
@@ -7910,7 +7984,10 @@ function fichaHtml(ctx, v){
       <div class="ins27-g2">
         <div class="fg"><label>Curso 2027 *</label><select id="ins27Curso">${optCursos(v.curso_2027)}</select></div>
         <div class="fg"><label>Sector 2027</label><select id="ins27Sector">${optSectores(v.sector_2027)}</select></div>
-      </div>`;
+      </div>
+    <label class="ins27-chk"><input type="checkbox" id="ins27JorPend" ${v.jornada_por_confirmar !== false ? 'checked' : ''}>
+      ⏳ Jornada por confirmar <span class="ins27-sub">(la define el colegio; desmarcar solo si ya está confirmada)</span></label>
+`;
   }
   h += `<div class="ins27-sep">Contacto</div>
     <div class="ins27-g2">
@@ -8086,6 +8163,8 @@ async function guardar(){
     direccion: val('ins27Dir') || null,
     obs: val('ins27Obs') || null
   };
+  const chkJor = document.getElementById('ins27JorPend');
+  if(!ST.sinColJor) payload.jornada_por_confirmar = chkJor ? chkJor.checked : true;
   if(ctx.insc) payload.estado = val('ins27Estado') || ctx.insc.estado;
   else{
     payload.estado = 'inscrito';
@@ -8095,10 +8174,16 @@ async function guardar(){
   const btn = document.getElementById('ins27BtnGuardar');
   btn.disabled = true; btn.textContent = 'Guardando…';
   let res;
+  const enviar = () => ctx.insc
+      ? _sb.from('inscripciones_2027').update(payload).eq('id', ctx.insc.id).select().single()
+      : _sb.from('inscripciones_2027').insert(payload).select().single();
   try{
-    res = ctx.insc
-      ? await _sb.from('inscripciones_2027').update(payload).eq('id', ctx.insc.id).select().single()
-      : await _sb.from('inscripciones_2027').insert(payload).select().single();
+    res = await enviar();
+    // Si la columna jornada_por_confirmar aún no existe en Supabase, se guarda sin ella
+    if(res.error && /jornada_por_confirmar/.test(res.error.message || '')){
+      ST.sinColJor = true; delete payload.jornada_por_confirmar;
+      res = await enviar();
+    }
   }catch(ex){ res = {error: ex}; }
 
   if(res.error || !res.data){
@@ -8156,7 +8241,7 @@ function filasExport(){
     .map(i => ({
       'Llegada': fechaHora(i.hora_llegada), 'Prioridad': i.prioridad, 'Tipo': TIPOS[i.tipo] || i.tipo,
       'Nombre': i.nombre, 'RUT alumno': i.rut_alumno || '', 'Curso 2026': i.curso_2026 || '',
-      'Curso 2027': i.curso_2027, 'Jornada 2027': i.jornada_2027 || '', 'Sector 2026': i.sector_2026 || '',
+      'Curso 2027': i.curso_2027, 'Jornada 2027': i.jornada_2027 || '', 'Jornada por confirmar': jorPend(i) ? 'Sí' : 'No', 'Sector 2026': i.sector_2026 || '',
       'Sector 2027': i.sector_2027 || 'REVISAR', 'Hubo cambio': i.hubo_cambio ? 'Sí' : 'No',
       'Motivo': MOTIVOS[i.motivo_cambio] || '', 'Detalle': i.detalle_cambio || '',
       'Apoderado': i.apoderado || '', 'RUT apoderado': i.rut_apoderado || '', 'Teléfono': i.telefono || '',
@@ -8229,7 +8314,7 @@ async function recargar(){
 
 // ── Estilos propios (prefijo ins27-) ─────────────────────────────
 document.head.insertAdjacentHTML('beforeend', `<style>
-.ins27-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px}
+.ins27-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:10px}
 .ins27-kpi{background:var(--sur);border:1px solid var(--bdr);border-radius:var(--r);padding:.7rem .85rem}
 .ins27-kpi-l{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--tx2)}
 .ins27-kpi-v{font-size:22px;font-weight:700;margin-top:2px}
@@ -8253,7 +8338,11 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .ins27-err{background:var(--rd-bg);color:#7F1D1D;border-radius:var(--rs);padding:.5rem .7rem;font-size:12px;margin:8px 0}
 .ins27-sugbox{background:var(--bl-bg);border-radius:var(--rs);padding:.5rem .7rem;font-size:12px;margin-bottom:10px}
 .ins27-sep{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);margin:12px 0 6px}
+.ins27-pend{background:var(--am-bg);color:#92400E}
+.ins27-chk{display:flex;align-items:center;gap:6px;font-size:12px;margin:-2px 0 10px;cursor:pointer}
+.ins27-chk input{width:16px;height:16px}
 .ins27-g2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+@media(max-width:1200px){.ins27-kpis{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:900px){.ins27-kpis{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:600px){.ins27-g2{grid-template-columns:1fr}.ins27-row{flex-direction:column;align-items:flex-start}}
 </style>`);
@@ -8275,7 +8364,7 @@ document.body.insertAdjacentHTML('beforeend', `
 // ── Exposición global (un solo objeto) ───────────────────────────
 window.INS27 = {
   buscar, abrirAntiguo, abrirNuevo, abrirEditar, cerrar, guardar, cambio, sugerir,
-  aplicarHermano, descartarHermano, estado, recargar, exportar,
+  aplicarHermano, descartarHermano, estado, recargar, exportar, confirmarJornada,
   setTab(t){ ST.tab = t; render(); },
   setSector(s){ ST.fSector = s; render(); },
   setEstadoFiltro(s){ ST.fEstado = s; render(); },
