@@ -7473,7 +7473,8 @@ const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js
 const ST = {
   cargado:false, cargando:false, error:'',
   base:[], insc:[],
-  q:'', tab:'inscritos', fSector:'', fEstado:'', fServ:'',
+  q:'', tab:'inscritos', fSector:'', fEstado:'', fServ:'', fMsg:'',
+  anuladas:[], envios:[], plantillas:{}, sinTablasMsg:false,
   ctx:null
 };
 
@@ -7623,7 +7624,10 @@ async function cargar(){
         .order('hora_llegada').order('id'))
     ]);
     ST.base = base || [];
-    ST.insc = insc || [];
+    // Las anuladas se guardan aparte: no cuentan en ninguna lista, contador ni regla
+    ST.insc = (insc || []).filter(i => !i.anulada);
+    ST.anuladas = (insc || []).filter(i => i.anulada);
+    await cargarMensajes();
     ST.cargado = true;
   }catch(err){
     console.error('[Inscripción 2027] carga:', err);
@@ -7683,6 +7687,7 @@ function render(){
         <button class="btn btn-sm" onclick="INS27.recargar()" title="Traer lo último guardado por todos los usuarios">↻ Actualizar</button>
         <button class="btn btn-sm" onclick="INS27.exportar('xlsx')">⬇ Respaldo Excel</button>
         <button class="btn btn-sm" onclick="INS27.exportar('csv')">⬇ CSV</button>
+        <button class="btn btn-sm" onclick="INS27.abrirPlantillas()">✏ Plantillas</button>
       </span>
     </div>
     <div class="card-body">
@@ -7702,9 +7707,10 @@ function render(){
     ${tabBtn('sinrenovar', `Sin renovar (${sinRenovar().length})`)}
     ${tabBtn('revisar', `Revisar sector (${nRev})`)}
     ${tabBtn('jornada', `Jornada por confirmar (${nJor})`)}
+    ${tabBtn('anuladas', `Anuladas (${ST.anuladas.length})`)}
   </div>
   ${ST.tab === 'sinrenovar' ? sinRenovarHtml() : ST.tab === 'revisar' ? listaHtml(revisarSector(), true)
-    : ST.tab === 'jornada' ? jornadaHtml() : listaHtml(ST.insc, false)}
+    : ST.tab === 'jornada' ? jornadaHtml() : ST.tab === 'anuladas' ? anuladasHtml() : listaHtml(ST.insc, false)}
   `;
   el.innerHTML = h;
 }
@@ -7751,7 +7757,7 @@ function resultadosHtml(){
       estado = badge('Egresa de 8°', 'var(--sur2)', 'var(--tx2)');
       boton = `<button class="btn btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Inscribir igual</button>`;
     }else{
-      estado = `<div class="ins27-sub">Pasa a ${e(cursoSiguiente(a.curso))} · sugerido</div>`;
+      estado = `<div class="ins27-sub">Pasa a ${e(cursoSiguiente(a.curso))} · sugerido${deudaHtml(a.id, true)}</div>`;
       boton = `<button class="btn btn-p btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Renovar →</button>`;
     }
     return `<div class="ins27-row">
@@ -7792,6 +7798,8 @@ function listaHtml(lista, soloRevisar){
     if(ST.fEstado) rows = rows.filter(i => i.estado === ST.fEstado);
     if(ST.fServ === '_sin') rows = rows.filter(i => !i.servicio);
     else if(ST.fServ) rows = rows.filter(i => i.servicio === ST.fServ);
+    if(ST.fMsg === 'sin_conf') rows = rows.filter(i => !enviosDe(i.id).some(x => x.plantilla === 'confirmacion'));
+    else if(ST.fMsg === 'sin_msg') rows = rows.filter(i => !ultimoEnvio(i.id));
   }
   rows.sort((a, b) => (a.prioridad - b.prioridad) || String(a.hora_llegada).localeCompare(String(b.hora_llegada)));
 
@@ -7810,24 +7818,30 @@ function listaHtml(lista, soloRevisar){
       ${Object.entries(SERVICIOS).map(([k, v]) => `<option value="${k}" ${ST.fServ === k ? 'selected' : ''}>${e(v)}</option>`).join('')}
       <option value="_sin" ${ST.fServ === '_sin' ? 'selected' : ''}>Sin servicio</option>
     </select>
+    <select class="ins27-sel" onchange="INS27.setMsgFiltro(this.value)">
+      <option value="">Todos los mensajes</option>
+      <option value="sin_conf" ${ST.fMsg === 'sin_conf' ? 'selected' : ''}>Sin confirmación enviada</option>
+      <option value="sin_msg" ${ST.fMsg === 'sin_msg' ? 'selected' : ''}>Sin ningún mensaje</option>
+    </select>
     <span class="ins27-sub">Orden: prioridad (antiguo → hermano → nuevo) y hora de llegada.</span></div>`;
 
   if(!rows.length) return `<div class="card"><div class="card-body">${filtros}<div class="ins27-hint">No hay registros en esta lista.</div></div></div>`;
 
   return `<div class="card"><div class="card-body" style="overflow:auto">${filtros}
     <table class="ins27-tab"><thead><tr>
-      <th>#</th><th>Llegada</th><th>Alumno</th><th>Curso 26 → 27</th><th>Sector 2027</th><th>Servicio</th><th>Teléfono</th><th>Estado</th><th></th>
+      <th>#</th><th>Llegada</th><th>Alumno</th><th>Curso 26 → 27</th><th>Sector 2027</th><th>Servicio</th><th>Teléfono</th><th>Mensajes</th><th>Estado</th><th></th>
     </tr></thead><tbody>` + rows.map((i, n) => `
     <tr class="${i.estado === 'desiste' ? 'ins27-off' : ''}">
       <td>${n + 1}</td>
       <td style="white-space:nowrap">${e(fechaHora(i.hora_llegada))}</td>
-      <td><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}
+      <td><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}${i.alumno_2026_id ? deudaHtml(i.alumno_2026_id, true) : ''}
         ${i.hubo_cambio ? badge('Cambio: ' + (MOTIVOS[i.motivo_cambio] || i.motivo_cambio || ''), 'var(--am-bg)', 'var(--am)') : ''}</td>
       <td style="white-space:nowrap">${e(i.curso_2026 || '—')} → <b>${e(i.curso_2027)}</b> <span class="ins27-sub">${e(i.jornada_2027 || '')}</span>${badgeJor(i)}</td>
       <td>${i.sector_2027 ? e(i.sector_2027) : badge('Revisar', 'var(--am-bg)', 'var(--am)')}</td>
       <td style="white-space:nowrap">${i.servicio ? e(servTxt(i.servicio)) : badge('Falta', 'var(--am-bg)', 'var(--am)')}${
         i.servicio && i.servicio_2026 && i.servicio_2026 !== i.servicio ? ` <span class="ins27-sub">(2026: ${e(servTxt(i.servicio_2026))})</span>` : ''}</td>
       <td style="white-space:nowrap">${e(i.telefono || '')}</td>
+      <td style="white-space:nowrap">${envioCelda(i)}</td>
       <td><select class="ins27-sel" onchange="INS27.estado('${i.id}', this.value)">
         ${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}" ${i.estado === k ? 'selected' : ''}>${e(v)}</option>`).join('')}
       </select></td>
@@ -7921,6 +7935,7 @@ function abrirFicha(ctx, v){
   errores([]);
   const btn = document.getElementById('ins27BtnGuardar');
   btn.disabled = false; btn.textContent = 'Guardar';
+  document.getElementById('ins27BtnAnular').style.display = ctx.insc ? '' : 'none';
   ov.classList.add('open');
   if(ctx.modo === 'antiguo') cambio(); else sugerir();
   servicio();
@@ -7991,6 +8006,7 @@ function fichaHtml(ctx, v){
       <div class="ins27-sub">2026: ${e(a.curso)} · ${e(a.sector)} · ${e(a.jornada || jornadaDe(a.curso))}${a.baja_fecha ? ' · dado de baja en 2026' : ''}</div>
       <div class="ins27-sub">Dirección 2026: ${a.direccion_2026 ? `<b>${e(a.direccion_2026)}</b>` : '<i>no registrada</i>'}</div>
       <div class="ins27-sub">Servicio 2026: <b>${e(servTxt(servicioBase(a)))}</b></div>
+      ${deudaHtml(a.id, false)}
       ${fam.length ? `<div class="ins27-sub" style="margin-top:4px">Hermanos: ${fam.map(x => {
         const ix = inscPorAlumno(x.id);
         return `${e(x.nombre)} (${ix ? '✓ inscrito' : 'pendiente'})`;
@@ -8315,7 +8331,9 @@ function filasExport(){
       'Motivo': MOTIVOS[i.motivo_cambio] || '', 'Detalle': i.detalle_cambio || '',
       'Apoderado': i.apoderado || '', 'RUT apoderado': i.rut_apoderado || '', 'Teléfono': i.telefono || '',
       'Dirección': i.direccion || '', 'Familia': i.familia_id || '', 'Estado': ESTADOS[i.estado] || i.estado,
-      'Observaciones': i.obs || '', 'ID': i.id
+      'Observaciones': i.obs || '',
+      'Último mensaje': (u => u ? `${(PLANTILLAS[u.plantilla] || {}).nombre || u.plantilla} · ${fechaHora(u.created_at)} · ${u.usuario || ''}` : '')(ultimoEnvio(i.id)),
+      'ID': i.id
     }));
 }
 function filasSinRenovar(){
@@ -8361,6 +8379,9 @@ async function exportar(tipo){
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas.length ? filas : [{'Sin datos':''}]), 'Inscripciones');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasSinRenovar().length ? filasSinRenovar() : [{'Sin datos':''}]), 'Sin renovar');
+    const anul = ST.anuladas.map(i => ({'Nombre': i.nombre, 'Curso 2027': i.curso_2027, 'Motivo': MOTIVOS_ANULA[i.anulada_motivo] || i.anulada_motivo || '',
+      'Detalle': i.anulada_detalle || '', 'Anulada por': i.anulada_por || '', 'Fecha': fechaHora(i.anulada_en), 'ID': i.id}));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(anul.length ? anul : [{'Sin datos':''}]), 'Anuladas');
     XLSX.writeFile(wb, nombre + '.xlsx');
   }catch(ex){
     console.warn('[Inscripción 2027] Excel falló, se descarga CSV:', ex);
@@ -8379,6 +8400,339 @@ function buscar(q){
 async function recargar(){
   ST.cargado = false; ST.error = '';
   render();
+}
+
+// ═══ ANULAR · DEUDA 2026 · MENSAJES WHATSAPP ═══════════════════════
+
+// ── Deuda 2026 (solo lectura sobre los pagos que Cobrixa ya cargó) ──
+// Cuenta meses vencidos con saldo, parciales y convenios. No modifica nada.
+function deuda2026(baseId){
+  try{
+    if(typeof ALUMNOS === 'undefined' || typeof getEstadoMes !== 'function' || typeof getSaldoPorCobrar !== 'function') return null;
+    const idx = ALUMNOS.findIndex(x => x && x._id === baseId);
+    if(idx < 0) return null;
+    const a = ALUMNOS[idx];
+    let total = 0; const meses = [];
+    MESES.forEach(mes => {
+      const est = getEstadoMes(idx, mes);
+      if(est !== 'ven' && est !== 'par') return;
+      const s = getSaldoPorCobrar(a, getPago(idx, mes), mes);
+      if(s > 0){ total += s; meses.push(mes); }
+    });
+    return {total, meses};
+  }catch(_){ return null; }
+}
+const plata = n => (typeof fmt === 'function') ? fmt(n) : '$' + Math.round(n).toLocaleString('es-CL');
+function deudaHtml(baseId, corto){
+  const d = deuda2026(baseId);
+  if(!d) return '';
+  if(!d.total) return corto ? '' : `<div class="ins27-sub" style="color:var(--gr)">✓ Sin deuda 2026</div>`;
+  return corto
+    ? ` <span class="badge" style="background:var(--rd-bg);color:var(--rd)" title="${e(d.meses.join(', '))}">⚠ Deuda ${e(plata(d.total))}</span>`
+    : `<div class="ins27-deuda">⚠ Deuda 2026: <b>${e(plata(d.total))}</b> (${e(d.meses.join(', '))}). Tú decides si se renueva igual.</div>`;
+}
+
+// ── Anular (doble verificación) y restaurar ────────────────────────
+const MOTIVOS_ANULA = {duplicado:'Inscripción duplicada', error:'Error de registro', prueba:'Registro de prueba', otro:'Otro'};
+let _anulaId = null;
+const primerNombre = n => norm(n).split(' ')[0] || '';
+
+function pedirAnular(){
+  const i = ST.ctx && ST.ctx.insc;
+  if(!i) return;
+  _anulaId = i.id;
+  document.getElementById('ins27AnulaBody').innerHTML = `
+    <div class="ins27-box"><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}
+      <div class="ins27-sub">2027: ${e(i.curso_2027)} · ${e(i.sector_2027 || 'Revisar sector')} · llegó ${e(fechaHora(i.hora_llegada))}</div></div>
+    <div class="ins27-sub" style="margin-bottom:10px">Anular sirve para corregir errores (duplicados, pruebas). Si la familia no continúa, usa el estado <b>Desiste</b>.
+      La inscripción queda guardada en "Anuladas" y se puede restaurar.</div>
+    <div class="fg"><label>Motivo *</label><select id="ins27AnulaMot" onchange="INS27.validarAnular()">
+      <option value="">— Elegir —</option>
+      ${Object.entries(MOTIVOS_ANULA).map(([k, t]) => `<option value="${k}">${e(t)}</option>`).join('')}</select></div>
+    <div class="fg"><label>Detalle</label><input id="ins27AnulaDet" oninput="INS27.validarAnular()" placeholder="Ej: quedó inscrito dos veces"></div>
+    <div class="fg"><label>Para confirmar, escribe el primer nombre del alumno: <b>${e(capNombre(primerNombre(i.nombre)))}</b></label>
+      <input id="ins27AnulaConf" autocomplete="off" oninput="INS27.validarAnular()"></div>`;
+  document.getElementById('ins27AnulaErr').style.display = 'none';
+  const b = document.getElementById('ins27BtnAnulaOk');
+  b.disabled = true; b.textContent = 'Anular inscripción';
+  document.getElementById('movInsc27Anula').classList.add('open');
+}
+function validarAnular(){
+  const i = ST.insc.find(x => x.id === _anulaId);
+  const mot = val('ins27AnulaMot'), det = val('ins27AnulaDet'), conf = val('ins27AnulaConf');
+  const ok = !!i && !!mot && (mot !== 'otro' || !!det) && norm(conf) === primerNombre(i.nombre);
+  document.getElementById('ins27BtnAnulaOk').disabled = !ok;
+  return ok;
+}
+function cerrarAnular(){
+  document.getElementById('movInsc27Anula').classList.remove('open');
+  _anulaId = null;
+}
+async function confirmarAnular(){
+  if(!validarAnular()) return;
+  const i = ST.insc.find(x => x.id === _anulaId);
+  const b = document.getElementById('ins27BtnAnulaOk');
+  b.disabled = true; b.textContent = 'Anulando…';
+  const upd = {anulada:true, anulada_motivo:val('ins27AnulaMot'), anulada_detalle:val('ins27AnulaDet') || null,
+    anulada_por:usuarioActual(), anulada_en:new Date().toISOString()};
+  const {data, error} = await _sb.from('inscripciones_2027').update(upd).eq('id', i.id).select().single();
+  if(error || !data){
+    console.error('[Inscripción 2027] anular:', error);
+    const el = document.getElementById('ins27AnulaErr');
+    el.style.display = '';
+    el.textContent = /anulada/.test((error && error.message) || '')
+      ? 'Falta correr el SQL de anulación en Supabase. No se modificó nada.'
+      : 'No se pudo anular: ' + ((error && error.message) || 'error de conexión') + '. No se modificó nada.';
+    b.disabled = false; b.textContent = 'Anular inscripción';
+    return;
+  }
+  ST.insc = ST.insc.filter(x => x.id !== i.id);
+  ST.anuladas.unshift(data);
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027',
+    `Anuló · ${data.nombre} · ${MOTIVOS_ANULA[upd.anulada_motivo]}${upd.anulada_detalle ? ' · ' + upd.anulada_detalle : ''}`); }catch(_){}
+  cerrarAnular(); cerrar(); render();
+}
+async function restaurar(id){
+  const i = ST.anuladas.find(x => x.id === id);
+  if(!i) return;
+  if(!confirm(`¿Restaurar la inscripción de ${i.nombre}? Vuelve a las listas con su hora de llegada original.`)) return;
+  const {data, error} = await _sb.from('inscripciones_2027')
+    .update({anulada:false, anulada_motivo:null, anulada_detalle:null, anulada_por:null, anulada_en:null})
+    .eq('id', id).select().single();
+  if(error || !data){
+    console.error('[Inscripción 2027] restaurar:', error);
+    alert(error && error.code === '23505'
+      ? 'No se puede restaurar: ese alumno ya tiene otra inscripción vigente. Revisa la lista de inscritos.'
+      : 'No se pudo restaurar: ' + ((error && error.message) || 'error de conexión') + '. No se modificó nada.');
+    return;
+  }
+  ST.anuladas = ST.anuladas.filter(x => x.id !== id);
+  ST.insc.push(data);
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027', `Restauró · ${data.nombre}`); }catch(_){}
+  render();
+}
+function anuladasHtml(){
+  const rows = ST.anuladas.slice().sort((a, b) => String(b.anulada_en).localeCompare(String(a.anulada_en)));
+  if(!rows.length) return `<div class="card"><div class="card-body"><div class="ins27-hint">No hay inscripciones anuladas.</div></div></div>`;
+  return `<div class="card"><div class="card-body" style="overflow:auto">
+    <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Curso 2027</th><th>Motivo</th><th>Anulada por</th><th>Fecha</th><th></th></tr></thead><tbody>` +
+    rows.map(i => `<tr><td><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}</td><td>${e(i.curso_2027)}</td>
+      <td>${e(MOTIVOS_ANULA[i.anulada_motivo] || i.anulada_motivo || '')}${i.anulada_detalle ? `<div class="ins27-sub">${e(i.anulada_detalle)}</div>` : ''}</td>
+      <td>${e(i.anulada_por || '')}</td><td style="white-space:nowrap">${e(fechaHora(i.anulada_en))}</td>
+      <td><button class="btn btn-sm" onclick="INS27.restaurar('${i.id}')">↺ Restaurar</button></td></tr>`).join('') +
+    `</tbody></table></div></div>`;
+}
+
+// ── Mensajes WhatsApp (plantillas editables + registro de envíos) ───
+const PLANTILLAS = {
+  confirmacion: {nombre:'Confirmación de inscripción', texto:
+`{saludo}
+Le escribimos de *Conexión Escolar* para confirmar que recibimos la inscripción 2027 de *{alumno}*.
+
+📋 *Datos registrados:*
+• Curso 2027: {curso} – jornada {jornada}{nota_jornada}
+• Servicio: {servicio}
+• Sector: {sector}
+• Dirección: {direccion}
+
+Por favor revise que todo esté correcto. Si hay algún error, responda este mensaje.
+
+⚠️ *Importante:* la inscripción no asegura el cupo. A partir del *26 de diciembre* le avisaremos por este medio si quedó con cupo y el plazo para confirmarlo.
+
+Gracias por su confianza 🚐
+*Conexión Escolar* · Conectando hogares y escuelas con confianza`},
+  cupo: {nombre:'Cupo asignado', texto:
+`{saludo}
+Le escribimos de *Conexión Escolar*. ¡Buenas noticias! *{alumno}* quedó con *cupo asignado* en el transporte escolar 2027 ✅
+
+• Curso 2027: {curso} – jornada {jornada}{nota_jornada}
+• Servicio: {servicio}
+• Sector: {sector}
+
+Para confirmar el cupo, realice el pago de la primera mensualidad antes del *{plazo}*. Si paga antes del *10 de enero*, participa en el sorteo de un paseo gratis 🎉
+
+Si no se confirma dentro del plazo, el cupo se ofrecerá a la siguiente familia en lista de espera.
+
+Gracias por su confianza 🚐
+*Conexión Escolar* · Conectando hogares y escuelas con confianza`},
+  espera: {nombre:'Lista de espera', texto:
+`{saludo}
+Le escribimos de *Conexión Escolar*. Por ahora, la inscripción 2027 de *{alumno}* quedó en *lista de espera* ({sector}, {servicio}), porque los cupos de su recorrido están completos.
+
+Si se libera un cupo, le avisaremos por este medio de inmediato.
+
+Gracias por su paciencia y confianza 🚐
+*Conexión Escolar* · Conectando hogares y escuelas con confianza`}
+};
+const PLANT_POR_ESTADO = {inscrito:'confirmacion', confirmado:'cupo', en_espera:'espera'};
+let _msgId = null;
+
+function usuarioActual(){
+  try{ return (typeof _curUsuario === 'function' ? _curUsuario() : '') || 'Usuario'; }catch(_){ return 'Usuario'; }
+}
+const textoPlantilla = k => (ST.plantillas[k] != null && ST.plantillas[k] !== '') ? ST.plantillas[k] : PLANTILLAS[k].texto;
+const enviosDe = id => ST.envios.filter(x => x.inscripcion_id === id);   // más reciente primero
+const ultimoEnvio = id => enviosDe(id)[0] || null;
+
+// Teléfonos dentro del texto (ej. "56944275751 MAMA 56990085991 ABUELITA") → formato wa.me
+function telefonosWA(txt){
+  const out = [];
+  String(txt || '').split(/[^\d+\s\-()]+/).forEach(trozo => {
+    let d = trozo.replace(/\D/g, '');
+    if(d.length < 8) return;
+    if(d.length === 8) d = '569' + d;
+    else if(d.length === 9 && d[0] === '9') d = '56' + d;
+    if(!out.includes(d)) out.push(d);
+  });
+  return out;
+}
+
+function construirMensaje(i, clave){
+  const apod = String(i.apoderado || '').trim();
+  const nomApod = apod ? capNombre(apod.split(/\s+/)[0]) : '';
+  const vars = {
+    '{saludo}': nomApod ? `Hola ${nomApod} 👋` : 'Hola, ¿cómo está? 👋',
+    '{alumno}': capNombre(i.nombre),
+    '{curso}': i.curso_2027 || '',
+    '{jornada}': (i.jornada_2027 || jornadaDe(i.curso_2027) || '').toLowerCase(),
+    '{nota_jornada}': jorPend(i) ? ' (por confirmar con el colegio)' : '',
+    '{servicio}': SERVICIOS[i.servicio] || '',
+    '{sector}': i.sector_2027 || '',
+    '{direccion}': i.direccion || '',
+    '{plazo}': ST.plantillas._plazo || '[definir plazo en ✏ Plantillas]'
+  };
+  let t = textoPlantilla(clave);
+  Object.entries(vars).forEach(([k, v]) => { t = t.split(k).join(v); });
+  // Viñetas sin dato (ej. sin dirección) no se envían
+  return t.split('\n').filter(l => !/^\s*•[^:]*:\s*[–-]?\s*$/.test(l)).join('\n');
+}
+
+function abrirMensaje(id){
+  const i = ST.insc.find(x => x.id === id);
+  if(!i) return;
+  _msgId = id;
+  const clave = PLANT_POR_ESTADO[i.estado] || 'confirmacion';
+  const tels = telefonosWA(i.telefono);
+  const hist = enviosDe(id);
+  document.getElementById('ins27MsgTitulo').textContent = 'Mensaje · ' + capNombre(i.nombre);
+  document.getElementById('ins27MsgBody').innerHTML = `
+    ${ST.sinTablasMsg ? `<div class="ins27-warn">Falta correr el SQL de mensajes en Supabase: puedes copiar y abrir WhatsApp, pero el envío no quedará registrado.</div>` : ''}
+    <div class="ins27-g2">
+      <div class="fg"><label>Plantilla</label><select id="ins27MsgPl" onchange="INS27.cambiarPlantilla()">
+        ${Object.entries(PLANTILLAS).map(([k, p]) => `<option value="${k}" ${k === clave ? 'selected' : ''}>${e(p.nombre)}</option>`).join('')}</select></div>
+      <div class="fg"><label>Enviar a</label>${tels.length
+        ? `<select id="ins27MsgTel">${tels.map(t => `<option value="${t}">+${e(t)}</option>`).join('')}</select>`
+        : `<input id="ins27MsgTel" placeholder="569XXXXXXXX">`}</div>
+    </div>
+    <div class="fg"><label>Mensaje <span class="ins27-sub">(editable antes de enviar)</span></label>
+      <textarea id="ins27MsgTxt" style="min-height:260px;font-size:12px">${e(construirMensaje(i, clave))}</textarea></div>
+    <div class="ins27-sub" style="margin:6px 0 4px;font-weight:700">Envíos registrados</div>
+    <div id="ins27MsgHist">${hist.length ? hist.map(h => `<div class="ins27-sub">✓ ${e((PLANTILLAS[h.plantilla] || {}).nombre || h.plantilla)} · ${e(fechaHora(h.created_at))} · ${e(h.usuario || '')}${h.telefono ? ' · +' + e(h.telefono) : ''}</div>`).join('') : '<div class="ins27-sub">Sin envíos registrados.</div>'}</div>`;
+  document.getElementById('ins27MsgErr').style.display = 'none';
+  document.getElementById('movInsc27Msg').classList.add('open');
+}
+function cambiarPlantilla(){
+  const i = ST.insc.find(x => x.id === _msgId);
+  if(!i) return;
+  document.getElementById('ins27MsgTxt').value = construirMensaje(i, val('ins27MsgPl'));
+}
+function cerrarMensaje(){
+  document.getElementById('movInsc27Msg').classList.remove('open');
+  _msgId = null;
+}
+async function copiarMensaje(){
+  const ta = document.getElementById('ins27MsgTxt'), b = document.getElementById('ins27BtnCopiar');
+  let ok = false;
+  try{ await navigator.clipboard.writeText(ta.value); ok = true; }
+  catch(_){ try{ ta.focus(); ta.select(); ok = document.execCommand('copy'); }catch(__){} }
+  if(b){ const t = b.textContent; b.textContent = ok ? '✓ Copiado' : '✗ No se pudo copiar'; setTimeout(() => { b.textContent = t; }, 1500); }
+}
+function abrirWhatsApp(){
+  const tel = String(val('ins27MsgTel')).replace(/\D/g, '');
+  const txt = document.getElementById('ins27MsgTxt').value;
+  if(tel.length < 10){ msgError('Revisa el número de teléfono (formato 569XXXXXXXX).'); return; }
+  window.open(`https://wa.me/${tel}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+}
+function msgError(t){
+  const el = document.getElementById('ins27MsgErr');
+  el.style.display = t ? '' : 'none'; el.textContent = t || '';
+}
+async function marcarEnviado(){
+  const i = ST.insc.find(x => x.id === _msgId);
+  if(!i) return;
+  const row = {inscripcion_id:i.id, plantilla:val('ins27MsgPl'), telefono:String(val('ins27MsgTel')).replace(/\D/g, '') || null,
+    texto:document.getElementById('ins27MsgTxt').value, usuario:usuarioActual()};
+  const b = document.getElementById('ins27BtnEnviado');
+  b.disabled = true;
+  const {data, error} = await _sb.from('inscripciones_2027_envios').insert(row).select().single();
+  b.disabled = false;
+  if(error || !data){
+    console.error('[Inscripción 2027] envío:', error);
+    msgError(/inscripciones_2027_envios|does not exist|schema cache/.test((error && error.message) || '')
+      ? 'No quedó registrado: falta correr el SQL de mensajes en Supabase.'
+      : 'No quedó registrado: ' + ((error && error.message) || 'error de conexión') + '. Vuelve a intentar.');
+    return;
+  }
+  ST.envios.unshift(data);
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027',
+    `Mensaje enviado · ${PLANTILLAS[row.plantilla].nombre} · ${i.nombre}`); }catch(_){}
+  cerrarMensaje(); render();
+}
+function envioCelda(i){
+  const u = ultimoEnvio(i.id);
+  const btn = `<button class="btn btn-sm" title="Mensaje WhatsApp" onclick="INS27.abrirMensaje('${i.id}')">💬</button>`;
+  if(!u) return `${btn} <span class="ins27-sub">—</span>`;
+  return `${btn} <span class="ins27-sub" title="${e(u.usuario || '')}">✓ ${e(((PLANTILLAS[u.plantilla] || {}).nombre || u.plantilla).split(' ')[0])} ${e(fechaHora(u.created_at))}</span>`;
+}
+
+// Editor de plantillas
+function abrirPlantillas(){
+  document.getElementById('ins27PlBody').innerHTML = `
+    ${ST.sinTablasMsg ? `<div class="ins27-warn">Falta correr el SQL de mensajes: los cambios no se podrán guardar.</div>` : ''}
+    <div class="ins27-sub" style="margin-bottom:8px">Variables: {saludo} {alumno} {curso} {jornada} {nota_jornada} {servicio} {sector} {direccion} {plazo}.
+      Las líneas con viñeta (•) que queden sin dato no se envían.</div>
+    <div class="fg"><label>Plazo para confirmar cupo ({plazo})</label>
+      <input id="ins27PlPlazo" value="${e(ST.plantillas._plazo || '')}" placeholder="Ej: 5 de enero"></div>
+    ${Object.entries(PLANTILLAS).map(([k, p]) => `<div class="fg"><label>${e(p.nombre)}
+        <button class="btn btn-sm" style="margin-left:6px" onclick="INS27.restablecerPlantilla('${k}')">Restablecer</button></label>
+      <textarea id="ins27Pl_${k}" style="min-height:170px;font-size:12px">${e(textoPlantilla(k))}</textarea></div>`).join('')}`;
+  document.getElementById('ins27PlErr').style.display = 'none';
+  document.getElementById('movInsc27Pl').classList.add('open');
+}
+function restablecerPlantilla(k){ document.getElementById('ins27Pl_' + k).value = PLANTILLAS[k].texto; }
+function cerrarPlantillas(){ document.getElementById('movInsc27Pl').classList.remove('open'); }
+async function guardarPlantillas(){
+  const filas = Object.keys(PLANTILLAS).map(k => ({clave:k, texto:document.getElementById('ins27Pl_' + k).value}))
+    .concat([{clave:'_plazo', texto:val('ins27PlPlazo')}])
+    .map(r => Object.assign(r, {updated_at:new Date().toISOString(), updated_by:usuarioActual()}));
+  const {error} = await _sb.from('inscripciones_2027_plantillas').upsert(filas);
+  if(error){
+    console.error('[Inscripción 2027] plantillas:', error);
+    const el = document.getElementById('ins27PlErr');
+    el.style.display = ''; el.textContent = 'No se guardaron: ' + (error.message || 'error de conexión');
+    return;
+  }
+  filas.forEach(r => { ST.plantillas[r.clave] = r.texto; });
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027', 'Editó plantillas de mensajes'); }catch(_){}
+  cerrarPlantillas();
+}
+
+// Carga de envíos y plantillas (opcional: si las tablas no existen, el módulo sigue funcionando)
+async function cargarMensajes(){
+  try{
+    const [en, pl] = await Promise.all([
+      sbSelectAll(() => _sb.from('inscripciones_2027_envios').select('*').order('created_at', {ascending:false}).order('id', {ascending:false})),
+      _sb.from('inscripciones_2027_plantillas').select('*')
+    ]);
+    if(pl.error) throw pl.error;
+    ST.envios = en || [];
+    ST.plantillas = {};
+    (pl.data || []).forEach(r => { ST.plantillas[r.clave] = r.texto; });
+    ST.sinTablasMsg = false;
+  }catch(err){
+    console.warn('[Inscripción 2027] mensajes sin tablas (modo sin registro):', err && err.message);
+    ST.envios = []; ST.plantillas = {}; ST.sinTablasMsg = true;
+  }
 }
 
 // ── Estilos propios (prefijo ins27-) ─────────────────────────────
@@ -8407,6 +8761,8 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .ins27-err{background:var(--rd-bg);color:#7F1D1D;border-radius:var(--rs);padding:.5rem .7rem;font-size:12px;margin:8px 0}
 .ins27-sugbox{background:var(--bl-bg);border-radius:var(--rs);padding:.5rem .7rem;font-size:12px;margin-bottom:10px}
 .ins27-sep{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);margin:12px 0 6px}
+#ins27BtnAnulaOk:disabled{opacity:.4;cursor:not-allowed}
+.ins27-deuda{background:var(--rd-bg);color:#7F1D1D;border-radius:var(--rs);padding:.35rem .55rem;font-size:12px;margin-top:6px}
 .ins27-pend{background:var(--am-bg);color:#92400E}
 .ins27-chk{display:flex;align-items:center;gap:6px;font-size:12px;margin:-2px 0 10px;cursor:pointer}
 .ins27-chk input{width:16px;height:16px}
@@ -8424,8 +8780,44 @@ document.body.insertAdjacentHTML('beforeend', `
   <div id="ins27Body"></div>
   <div id="ins27Err" class="ins27-err" style="display:none"></div>
   <div class="mact">
+    <button class="btn" id="ins27BtnAnular" style="margin-right:auto;color:var(--rd);display:none" onclick="INS27.pedirAnular()">🗑 Anular</button>
     <button class="btn" onclick="INS27.cerrar()">Cancelar</button>
     <button class="btn btn-p" id="ins27BtnGuardar" onclick="INS27.guardar()">Guardar</button>
+  </div>
+</div>
+</div>
+<div class="overlay" id="movInsc27Anula" style="z-index:1100">
+<div class="modal" style="max-width:480px">
+  <h2>Anular inscripción</h2>
+  <div id="ins27AnulaBody"></div>
+  <div id="ins27AnulaErr" class="ins27-err" style="display:none"></div>
+  <div class="mact">
+    <button class="btn" onclick="INS27.cerrarAnular()">Volver</button>
+    <button class="btn" id="ins27BtnAnulaOk" style="background:var(--rd);color:#fff" disabled onclick="INS27.confirmarAnular()">Anular inscripción</button>
+  </div>
+</div>
+</div>
+<div class="overlay" id="movInsc27Msg">
+<div class="modal" style="max-width:620px">
+  <h2 id="ins27MsgTitulo">Mensaje</h2>
+  <div id="ins27MsgBody"></div>
+  <div id="ins27MsgErr" class="ins27-err" style="display:none"></div>
+  <div class="mact" style="flex-wrap:wrap">
+    <button class="btn" style="margin-right:auto" onclick="INS27.cerrarMensaje()">Cerrar</button>
+    <button class="btn" id="ins27BtnCopiar" onclick="INS27.copiarMensaje()">📋 Copiar</button>
+    <button class="btn" onclick="INS27.abrirWhatsApp()">🟢 Abrir WhatsApp</button>
+    <button class="btn btn-p" id="ins27BtnEnviado" onclick="INS27.marcarEnviado()">✓ Marcar como enviado</button>
+  </div>
+</div>
+</div>
+<div class="overlay" id="movInsc27Pl">
+<div class="modal" style="max-width:680px;max-height:90vh;overflow:auto">
+  <h2>Plantillas de mensajes · Inscripción 2027</h2>
+  <div id="ins27PlBody"></div>
+  <div id="ins27PlErr" class="ins27-err" style="display:none"></div>
+  <div class="mact">
+    <button class="btn" onclick="INS27.cerrarPlantillas()">Cancelar</button>
+    <button class="btn btn-p" onclick="INS27.guardarPlantillas()">Guardar plantillas</button>
   </div>
 </div>
 </div>`);
@@ -8435,11 +8827,15 @@ window.INS27 = {
   buscar, abrirAntiguo, abrirNuevo, abrirEditar, cerrar, guardar, cambio, sugerir,
   aplicarHermano, descartarHermano, estado, recargar, exportar, confirmarJornada, servicio,
   setServicio(s){ ST.fServ = s; render(); },
+  setMsgFiltro(s){ ST.fMsg = s; render(); },
+  pedirAnular, validarAnular, cerrarAnular, confirmarAnular, restaurar,
+  abrirMensaje, cambiarPlantilla, cerrarMensaje, copiarMensaje, abrirWhatsApp, marcarEnviado,
+  abrirPlantillas, restablecerPlantilla, cerrarPlantillas, guardarPlantillas,
   setTab(t){ ST.tab = t; render(); },
   setSector(s){ ST.fSector = s; render(); },
   setEstadoFiltro(s){ ST.fEstado = s; render(); },
   // solo para pruebas / diagnóstico
-  _t: {norm, apellidos, cursoSiguiente, rutValido, rutFormato, telValido, motivoProbable, ST}
+  _t: {norm, apellidos, cursoSiguiente, rutValido, rutFormato, telValido, motivoProbable, telefonosWA, construirMensaje, deuda2026, ST}
 };
 
 })();
