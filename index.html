@@ -1275,7 +1275,19 @@ function isValorTarifaBase(v){
 function tieneDescuentoEspecial(a){
   return !!(a && (a.descuentoEspecial === true || a.descuento_especial === true || a.dsctoEspecial === true));
 }
+// Diciembre 2026: se cobra el 60% del valor mensual del alumno (base o especial),
+// redondeado hacia arriba a miles ($50.000→$30.000, $30.000→$18.000, $45.000→$27.000, $35.000→$21.000).
+// Solo aplica a ANIO 2026: no afecta 2027.
+function ajusteDiciembre2026(v, mes){
+  let anio = null; try{ anio = ANIO; }catch(_){}
+  if(anio !== 2026 || mes !== 'Diciembre') return v;
+  const n = Number(v) || 0;
+  return n > 0 ? Math.ceil((n * 6) / 10000) * 1000 : v;
+}
 function getValorEfectivo(a, mes) {
+  return ajusteDiciembre2026(_getValorEfectivoMes(a, mes), mes);
+}
+function _getValorEfectivoMes(a, mes) {
   const valor = Number(a?.valor || 0);
   if(tieneDescuentoEspecial(a)) return valor || getTarifa(mes, a?.tipo || 'Completo');
   if(isValorTarifaBase(valor)) return getTarifa(mes, a?.tipo || 'Completo');
