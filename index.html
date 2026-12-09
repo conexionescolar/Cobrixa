@@ -7465,13 +7465,15 @@ const SECTORES = ['Estación','Centro','Porongo','Retulemu'];
 const MOTIVOS  = {domicilio:'Cambio de domicilio', jornada:'Cambio de jornada', repite:'Repite curso', otro:'Otro'};
 const ESTADOS  = {inscrito:'Inscrito', en_espera:'En espera', confirmado:'Confirmado', desiste:'Desiste'};
 const TIPOS    = {antiguo:'Antiguo', hermano:'Hermano', nuevo:'Nuevo'};
+const SERVICIOS = {completo:'Completo', ida_colegio:'Medio · ida al colegio', regreso_casa:'Medio · regreso a casa'};
+const SERV_CORTO = {completo:'Completo', ida_colegio:'Medio ida', regreso_casa:'Medio regreso', medio:'Medio (sin sentido)'};
 const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 
 // ── Estado propio del módulo ─────────────────────────────────────
 const ST = {
   cargado:false, cargando:false, error:'',
   base:[], insc:[],
-  q:'', tab:'inscritos', fSector:'', fEstado:'',
+  q:'', tab:'inscritos', fSector:'', fEstado:'', fServ:'',
   ctx:null
 };
 
@@ -7578,6 +7580,15 @@ function posiblesHermanos(nombre, excluirInscId){
   return res;
 }
 
+// Servicio 2026: columna cargada desde la planilla o, si falta, el tipo Completo/Medio de Cobrixa
+function servicioBase(a){
+  if(!a) return '';
+  if(a.servicio_2026) return a.servicio_2026;
+  const t = String(a.tipo || '').trim().toLowerCase();
+  return t === 'completo' ? 'completo' : t === 'medio' ? 'medio' : '';
+}
+const servTxt = v => SERV_CORTO[v] || '—';
+
 // Contacto ya confirmado en 2027 por un hermano (misma familia): es el dato más reciente
 function contactoFamilia2027(a){
   if(!a || !a.familia_id) return null;
@@ -7596,12 +7607,18 @@ async function cargar(){
   try{
     const COLS = 'id,nombre,curso,sector,jornada,familia_id,baja_fecha,apoderado,telefono';
     const leerBase = cols => sbSelectAll(() => _sb.from('alumnos_base_2026').select(cols).order('nombre').order('id'));
-    const [base, insc] = await Promise.all([
-      // Con dirección/teléfono 2026 de la planilla; si esas columnas aún no existen, sigue sin ellas
-      leerBase(COLS + ',direccion_2026,telefono_2026').catch(err => {
-        if(err && (err.code === '42703' || /direccion_2026|telefono_2026/.test(err.message || ''))) return leerBase(COLS);
+    // Columnas opcionales (se agregaron después): si alguna aún no existe, se reintenta sin ella
+    const OPC = [',tipo,direccion_2026,telefono_2026,servicio_2026', ',tipo,direccion_2026,telefono_2026', ',direccion_2026,telefono_2026', ''];
+    const leerBaseOpc = async k => {
+      try{ return await leerBase(COLS + OPC[k]); }
+      catch(err){
+        const faltaCol = err && (err.code === '42703' || /does not exist|tipo|direccion_2026|telefono_2026|servicio_2026/.test(err.message || ''));
+        if(faltaCol && k < OPC.length - 1) return leerBaseOpc(k + 1);
         throw err;
-      }),
+      }
+    };
+    const [base, insc] = await Promise.all([
+      leerBaseOpc(0),
       sbSelectAll(() => _sb.from('inscripciones_2027').select('*')
         .order('hora_llegada').order('id'))
     ]);
@@ -7718,14 +7735,14 @@ function resultadosHtml(){
       const i = r.i;
       return `<div class="ins27-row">
         <div><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}
-          <div class="ins27-sub">Inscrito 2027: ${e(i.curso_2027)}${jorPend(i) ? ' ⏳' : ''} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(ESTADOS[i.estado] || i.estado)}</div></div>
+          <div class="ins27-sub">Inscrito 2027: ${e(i.curso_2027)}${jorPend(i) ? ' ⏳' : ''} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(servTxt(i.servicio))} · ${e(ESTADOS[i.estado] || i.estado)}</div></div>
         <button class="btn btn-sm" onclick="INS27.abrirEditar('${i.id}')">Ver / editar</button></div>`;
     }
     const a = r.a, i = r.i;
     let estado, boton;
     if(i){
       estado = badge('✓ Inscrito 2027', 'var(--gr-bg)', 'var(--gr)') +
-        `<div class="ins27-sub">2027: ${e(i.curso_2027)}${jorPend(i) ? ' ⏳ jornada por confirmar' : ''} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(ESTADOS[i.estado] || i.estado)}</div>`;
+        `<div class="ins27-sub">2027: ${e(i.curso_2027)}${jorPend(i) ? ' ⏳ jornada por confirmar' : ''} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(servTxt(i.servicio))} · ${e(ESTADOS[i.estado] || i.estado)}</div>`;
       boton = `<button class="btn btn-sm" onclick="INS27.abrirEditar('${i.id}')">Ver / editar</button>`;
     }else if(a.baja_fecha){
       estado = badge('Baja en 2026', 'var(--rd-bg)', 'var(--rd)');
@@ -7739,7 +7756,7 @@ function resultadosHtml(){
     }
     return `<div class="ins27-row">
       <div><b>${e(a.nombre)}</b> ${badge('2026', 'var(--sur2)', 'var(--tx2)')}
-        <div class="ins27-sub">2026: ${e(a.curso)} · ${e(a.sector)} · ${e(a.jornada || jornadaDe(a.curso))}</div>${estado}</div>
+        <div class="ins27-sub">2026: ${e(a.curso)} · ${e(a.sector)} · ${e(a.jornada || jornadaDe(a.curso))} · ${e(servTxt(servicioBase(a)))}</div>${estado}</div>
       ${boton}</div>`;
   }).join('') + `</div>`;
 }
@@ -7760,7 +7777,11 @@ function resumenSectoresHtml(){
     <span style="font-weight:400">no incluye desisten · ⏳ = jornada asumida, aún no confirmada</span></div>
     <div class="card-body" style="overflow:auto"><table class="ins27-tab">
     <thead><tr><th>Sector</th><th>Mañana</th><th>Tarde</th><th>Total</th><th>⏳ Por confirmar</th></tr></thead>
-    <tbody>${filas}</tbody></table></div></div>`;
+    <tbody>${filas}</tbody></table>
+    <div class="ins27-sub" style="margin-top:6px">Servicio: ${['completo','ida_colegio','regreso_casa'].map(k =>
+      `${e(SERV_CORTO[k])} <b>${vig.filter(i => i.servicio === k).length}</b>`).join(' · ')}${
+      vig.some(i => !i.servicio) ? ` · <span style="color:var(--am)">sin servicio <b>${vig.filter(i => !i.servicio).length}</b></span>` : ''}</div>
+    </div></div>`;
 }
 
 function listaHtml(lista, soloRevisar){
@@ -7769,6 +7790,8 @@ function listaHtml(lista, soloRevisar){
     if(ST.fSector === '_rev') rows = rows.filter(i => !i.sector_2027);
     else if(ST.fSector) rows = rows.filter(i => i.sector_2027 === ST.fSector);
     if(ST.fEstado) rows = rows.filter(i => i.estado === ST.fEstado);
+    if(ST.fServ === '_sin') rows = rows.filter(i => !i.servicio);
+    else if(ST.fServ) rows = rows.filter(i => i.servicio === ST.fServ);
   }
   rows.sort((a, b) => (a.prioridad - b.prioridad) || String(a.hora_llegada).localeCompare(String(b.hora_llegada)));
 
@@ -7782,13 +7805,18 @@ function listaHtml(lista, soloRevisar){
       <option value="">Todos los estados</option>
       ${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}" ${ST.fEstado === k ? 'selected' : ''}>${e(v)}</option>`).join('')}
     </select>
+    <select class="ins27-sel" onchange="INS27.setServicio(this.value)">
+      <option value="">Todos los servicios</option>
+      ${Object.entries(SERVICIOS).map(([k, v]) => `<option value="${k}" ${ST.fServ === k ? 'selected' : ''}>${e(v)}</option>`).join('')}
+      <option value="_sin" ${ST.fServ === '_sin' ? 'selected' : ''}>Sin servicio</option>
+    </select>
     <span class="ins27-sub">Orden: prioridad (antiguo → hermano → nuevo) y hora de llegada.</span></div>`;
 
   if(!rows.length) return `<div class="card"><div class="card-body">${filtros}<div class="ins27-hint">No hay registros en esta lista.</div></div></div>`;
 
   return `<div class="card"><div class="card-body" style="overflow:auto">${filtros}
     <table class="ins27-tab"><thead><tr>
-      <th>#</th><th>Llegada</th><th>Alumno</th><th>Curso 26 → 27</th><th>Sector 2027</th><th>Teléfono</th><th>Estado</th><th></th>
+      <th>#</th><th>Llegada</th><th>Alumno</th><th>Curso 26 → 27</th><th>Sector 2027</th><th>Servicio</th><th>Teléfono</th><th>Estado</th><th></th>
     </tr></thead><tbody>` + rows.map((i, n) => `
     <tr class="${i.estado === 'desiste' ? 'ins27-off' : ''}">
       <td>${n + 1}</td>
@@ -7797,6 +7825,8 @@ function listaHtml(lista, soloRevisar){
         ${i.hubo_cambio ? badge('Cambio: ' + (MOTIVOS[i.motivo_cambio] || i.motivo_cambio || ''), 'var(--am-bg)', 'var(--am)') : ''}</td>
       <td style="white-space:nowrap">${e(i.curso_2026 || '—')} → <b>${e(i.curso_2027)}</b> <span class="ins27-sub">${e(i.jornada_2027 || '')}</span>${badgeJor(i)}</td>
       <td>${i.sector_2027 ? e(i.sector_2027) : badge('Revisar', 'var(--am-bg)', 'var(--am)')}</td>
+      <td style="white-space:nowrap">${i.servicio ? e(servTxt(i.servicio)) : badge('Falta', 'var(--am-bg)', 'var(--am)')}${
+        i.servicio && i.servicio_2026 && i.servicio_2026 !== i.servicio ? ` <span class="ins27-sub">(2026: ${e(servTxt(i.servicio_2026))})</span>` : ''}</td>
       <td style="white-space:nowrap">${e(i.telefono || '')}</td>
       <td><select class="ins27-sel" onchange="INS27.estado('${i.id}', this.value)">
         ${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}" ${i.estado === k ? 'selected' : ''}>${e(v)}</option>`).join('')}
@@ -7813,9 +7843,9 @@ function sinRenovarHtml(){
     ${nEg ? `No incluye ${nEg} alumno(s) de 8° que egresan.` : ''}</div>`;
   if(!rows.length) return `<div class="card"><div class="card-body">${nota}<div class="ins27-hint">Todos los antiguos ya renovaron.</div></div></div>`;
   return `<div class="card"><div class="card-body" style="overflow:auto">${nota}
-    <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Curso 2026</th><th>Sector 2026</th><th>Contacto 2026</th><th></th></tr></thead><tbody>` +
+    <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Curso 2026</th><th>Sector 2026</th><th>Servicio 2026</th><th>Contacto 2026</th><th></th></tr></thead><tbody>` +
     rows.map(a => `<tr>
-      <td><b>${e(a.nombre)}</b></td><td>${e(a.curso)}</td><td>${e(a.sector)}</td>
+      <td><b>${e(a.nombre)}</b></td><td>${e(a.curso)}</td><td>${e(a.sector)}</td><td>${e(servTxt(servicioBase(a)))}</td>
       <td class="ins27-sub">${e([a.apoderado, a.telefono || a.telefono_2026, a.direccion_2026].filter(Boolean).join(' · ') || 'sin datos')}</td>
       <td><button class="btn btn-p btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Renovar →</button></td></tr>`).join('') +
     `</tbody></table></div></div>`;
@@ -7893,6 +7923,7 @@ function abrirFicha(ctx, v){
   btn.disabled = false; btn.textContent = 'Guardar';
   ov.classList.add('open');
   if(ctx.modo === 'antiguo') cambio(); else sugerir();
+  servicio();
   setTimeout(() => {
     const f = document.getElementById(ctx.modo === 'antiguo' ? 'ins27Tel' : 'ins27Nombre');
     if(f && !f.value) f.focus();
@@ -7912,6 +7943,7 @@ function abrirAntiguo(baseId){
   abrirFicha({modo:'antiguo', base:a, insc:null, tipo:'antiguo', familia_id:a.familia_id || null,
       dirRef:a.direccion_2026 || '', fuenteDir:fuente}, {
     nombre:a.nombre, curso_2027:cursoSiguiente(a.curso), sector_2027:a.sector,
+    servicio: SERVICIOS[servicioBase(a)] ? servicioBase(a) : '',
     telefono:tel, apoderado:a.apoderado || (fam && fam.apoderado) || '', rut_alumno:'', rut_apoderado:'',
     direccion:dir, motivo_cambio:'', detalle_cambio:'', obs:'', estado:'inscrito'
   });
@@ -7920,7 +7952,7 @@ function abrirAntiguo(baseId){
 function abrirNuevo(){
   const nombreInicial = /\d/.test(ST.q) ? '' : String(ST.q || '').trim();
   abrirFicha({modo:'nuevo', base:null, insc:null, tipo:'nuevo', familia_id:null, descartado:false}, {
-    nombre:nombreInicial, curso_2027:'', sector_2027:'', telefono:'', apoderado:'',
+    nombre:nombreInicial, curso_2027:'', sector_2027:'', servicio:'', telefono:'', apoderado:'',
     rut_alumno:'', rut_apoderado:'', direccion:'', obs:'', estado:'inscrito'
   });
 }
@@ -7936,7 +7968,7 @@ function abrirEditar(inscId){
     telefono:i.telefono || '', apoderado:i.apoderado || '', rut_alumno:i.rut_alumno || '',
     rut_apoderado:i.rut_apoderado || '', direccion:i.direccion || '', motivo_cambio:i.motivo_cambio || '',
     detalle_cambio:i.detalle_cambio || '', obs:i.obs || '', estado:i.estado,
-    jornada_por_confirmar: i.jornada_por_confirmar
+    jornada_por_confirmar: i.jornada_por_confirmar, servicio: i.servicio || ''
   });
 }
 
@@ -7958,6 +7990,7 @@ function fichaHtml(ctx, v){
       <div><b>${e(a.nombre)}</b> ${badgeTipo('antiguo')}</div>
       <div class="ins27-sub">2026: ${e(a.curso)} · ${e(a.sector)} · ${e(a.jornada || jornadaDe(a.curso))}${a.baja_fecha ? ' · dado de baja en 2026' : ''}</div>
       <div class="ins27-sub">Dirección 2026: ${a.direccion_2026 ? `<b>${e(a.direccion_2026)}</b>` : '<i>no registrada</i>'}</div>
+      <div class="ins27-sub">Servicio 2026: <b>${e(servTxt(servicioBase(a)))}</b></div>
       ${fam.length ? `<div class="ins27-sub" style="margin-top:4px">Hermanos: ${fam.map(x => {
         const ix = inscPorAlumno(x.id);
         return `${e(x.nombre)} (${ix ? '✓ inscrito' : 'pendiente'})`;
@@ -7989,7 +8022,13 @@ function fichaHtml(ctx, v){
       ⏳ Jornada por confirmar <span class="ins27-sub">(la define el colegio; desmarcar solo si ya está confirmada)</span></label>
 `;
   }
-  h += `<div class="ins27-sep">Contacto</div>
+  h += `<div class="fg"><label>Servicio 2027 *</label>
+      <select id="ins27Serv" onchange="INS27.servicio()">
+        <option value="">— Elegir —</option>
+        ${Object.entries(SERVICIOS).map(([k, t]) => `<option value="${k}" ${v.servicio === k ? 'selected' : ''}>${e(t)}</option>`).join('')}
+      </select>
+      <div id="ins27ServNota" class="ins27-sub"></div></div>
+    <div class="ins27-sep">Contacto</div>
     <div class="ins27-g2">
       <div class="fg"><label>Teléfono *</label><input id="ins27Tel" inputmode="tel" value="${e(v.telefono)}" placeholder="+56 9 1234 5678"></div>
       <div class="fg"><label>Apoderado</label><input id="ins27Apod" value="${e(v.apoderado)}"></div>
@@ -8038,6 +8077,25 @@ function cambio(){
       (sector ? '' : ' <i>Sector pendiente de revisar.</i>');
     wrap.style.display = 'none';
   }
+}
+
+// Servicio: avisa si cambia respecto de 2026 (afecta la tarifa); no exige motivo
+function servicio(){
+  const ctx = ST.ctx, nota = document.getElementById('ins27ServNota');
+  if(!ctx || !nota) return;
+  const v = val('ins27Serv');
+  const s26 = ctx.base ? servicioBase(ctx.base) : '';
+  if(!v){
+    nota.innerHTML = s26 === 'medio'
+      ? '⚠ En 2026 era Medio, pero no se sabe el sentido: pregunta si es ida al colegio o regreso a casa.'
+      : (ctx.modo === 'nuevo' ? 'Pregunta si es recorrido completo o medio (ida o regreso).' : '');
+    nota.style.color = 'var(--am)';
+    return;
+  }
+  if(ctx.modo === 'antiguo' && s26 && s26 !== v){
+    nota.innerHTML = `Cambia de <b>${e(servTxt(s26))}</b> a <b>${e(servTxt(v))}</b> · revisa la tarifa.`;
+    nota.style.color = 'var(--am)';
+  }else{ nota.innerHTML = ''; }
 }
 
 // La dirección cuenta como cambio solo si había una de referencia en 2026 y ahora es distinta
@@ -8133,6 +8191,7 @@ async function guardar(){
   if(!nombre) err.push('Falta el nombre completo.');
   else if(!esAnt && !apellidos(nombre)) err.push('Escribe nombre y dos apellidos (sirve para detectar hermanos y antiguos).');
   if(!curso) err.push('Falta el curso 2027.');
+  if(!val('ins27Serv') && !ST.sinColServ) err.push('Falta el servicio 2027 (completo, medio ida o medio regreso).');
   if(!telValido(tel)) err.push('El teléfono es obligatorio (mínimo 8 dígitos).');
   if(rutA && !rutValido(rutA)) err.push('El RUT del alumno no es válido. Revísalo o déjalo vacío.');
   if(rutP && !rutValido(rutP)) err.push('El RUT del apoderado no es válido. Revísalo o déjalo vacío.');
@@ -8163,6 +8222,10 @@ async function guardar(){
     direccion: val('ins27Dir') || null,
     obs: val('ins27Obs') || null
   };
+  if(!ST.sinColServ){
+    payload.servicio = val('ins27Serv') || null;
+    payload.servicio_2026 = esAnt ? (servicioBase(ctx.base) || null) : null;
+  }
   const chkJor = document.getElementById('ins27JorPend');
   if(!ST.sinColJor) payload.jornada_por_confirmar = chkJor ? chkJor.checked : true;
   if(ctx.insc) payload.estado = val('ins27Estado') || ctx.insc.estado;
@@ -8182,6 +8245,11 @@ async function guardar(){
     // Si la columna jornada_por_confirmar aún no existe en Supabase, se guarda sin ella
     if(res.error && /jornada_por_confirmar/.test(res.error.message || '')){
       ST.sinColJor = true; delete payload.jornada_por_confirmar;
+      res = await enviar();
+    }
+    // Igual para las columnas de servicio
+    if(res.error && /servicio/.test(res.error.message || '') && !/check/i.test(res.error.message || '')){
+      ST.sinColServ = true; delete payload.servicio; delete payload.servicio_2026;
       res = await enviar();
     }
   }catch(ex){ res = {error: ex}; }
@@ -8241,7 +8309,8 @@ function filasExport(){
     .map(i => ({
       'Llegada': fechaHora(i.hora_llegada), 'Prioridad': i.prioridad, 'Tipo': TIPOS[i.tipo] || i.tipo,
       'Nombre': i.nombre, 'RUT alumno': i.rut_alumno || '', 'Curso 2026': i.curso_2026 || '',
-      'Curso 2027': i.curso_2027, 'Jornada 2027': i.jornada_2027 || '', 'Jornada por confirmar': jorPend(i) ? 'Sí' : 'No', 'Sector 2026': i.sector_2026 || '',
+      'Curso 2027': i.curso_2027, 'Jornada 2027': i.jornada_2027 || '', 'Jornada por confirmar': jorPend(i) ? 'Sí' : 'No',
+      'Servicio 2026': SERV_CORTO[i.servicio_2026] || '', 'Servicio 2027': SERVICIOS[i.servicio] || '', 'Sector 2026': i.sector_2026 || '',
       'Sector 2027': i.sector_2027 || 'REVISAR', 'Hubo cambio': i.hubo_cambio ? 'Sí' : 'No',
       'Motivo': MOTIVOS[i.motivo_cambio] || '', 'Detalle': i.detalle_cambio || '',
       'Apoderado': i.apoderado || '', 'RUT apoderado': i.rut_apoderado || '', 'Teléfono': i.telefono || '',
@@ -8251,7 +8320,7 @@ function filasExport(){
 }
 function filasSinRenovar(){
   return sinRenovar().map(a => ({'Nombre': a.nombre, 'Curso 2026': a.curso, 'Sector 2026': a.sector,
-    'Curso 2027 sugerido': cursoSiguiente(a.curso), 'Apoderado 2026': a.apoderado || '',
+    'Curso 2027 sugerido': cursoSiguiente(a.curso), 'Servicio 2026': SERV_CORTO[servicioBase(a)] || '', 'Apoderado 2026': a.apoderado || '',
     'Teléfono 2026': a.telefono || a.telefono_2026 || '', 'Dirección 2026': a.direccion_2026 || ''}));
 }
 function sello(){
@@ -8364,7 +8433,8 @@ document.body.insertAdjacentHTML('beforeend', `
 // ── Exposición global (un solo objeto) ───────────────────────────
 window.INS27 = {
   buscar, abrirAntiguo, abrirNuevo, abrirEditar, cerrar, guardar, cambio, sugerir,
-  aplicarHermano, descartarHermano, estado, recargar, exportar, confirmarJornada,
+  aplicarHermano, descartarHermano, estado, recargar, exportar, confirmarJornada, servicio,
+  setServicio(s){ ST.fServ = s; render(); },
   setTab(t){ ST.tab = t; render(); },
   setSector(s){ ST.fSector = s; render(); },
   setEstadoFiltro(s){ ST.fEstado = s; render(); },
