@@ -1009,7 +1009,6 @@ body{background:#F4F2EE;}
   <button class="nav-btn active" onclick="goTo('dashboard',this)"><span class="nav-icon">📊</span>Dashboard</button>
   <button class="nav-btn" id="nav-movil" onclick="goTo('movil',this)"><span class="nav-icon">📱</span>Vista móvil</button>
   <button class="nav-btn" onclick="goTo('alertas',this)"><span class="nav-icon">🔔</span>Alertas <span class="nb" id="nb-alertas"></span></button>
-  <button class="nav-btn" onclick="goTo('oportunidades',this)"><span class="nav-icon">🎯</span>Oportunidades</button>
 
   <div class="nav-sep"></div>
   <div class="sb-section-label">Cobros</div>
@@ -1020,18 +1019,24 @@ body{background:#F4F2EE;}
   <button class="nav-btn" id="nav-cobranza" onclick="goTo('cobranza',this)"><span class="nav-icon">📨</span>Cobranza <span class="nb" id="nb-cobranza"></span></button>
   <button class="nav-btn" id="nav-anotaciones" onclick="goTo('anotaciones',this)"><span class="nav-icon">📋</span>Anotaciones <span class="nb" id="nb-anotaciones"></span></button>
   <button class="nav-btn" id="nav-documentacion" onclick="goTo('documentacion',this)"><span class="nav-icon">📄</span>Documentación <span class="nb" id="nb-doc"></span></button>
+
+  <div class="nav-sep"></div>
+  <div class="sb-section-label">Temporada 2027</div>
   <button class="nav-btn" onclick="goTo('espera',this)"><span class="nav-icon">⏳</span>Lista de espera <span class="nb" id="nb-espera"></span></button>
   <button class="nav-btn" id="nav-insc27" onclick="goTo('insc27',this)"><span class="nav-icon">📝</span>Inscripción 2027</button>
 
   <div class="nav-sep"></div>
-  <div class="sb-section-label">Flota</div>
-  <button class="nav-btn" onclick="goTo('furgones',this)"><span class="nav-icon">🚐</span>Furgones</button>
-  <button class="nav-btn" onclick="goTo('cupos',this)"><span class="nav-icon">🟢</span>Cupos</button>
+  <button class="nav-btn" id="nav-analisis-tog" aria-expanded="false" onclick="toggleNavAnalisis()"><span class="nav-icon">📊</span>Análisis <span class="nav-flecha" style="margin-left:auto">▸</span></button>
+  <div id="nav-analisis" style="display:none">
+  <button class="nav-btn" onclick="goTo('oportunidades',this)"><span class="nav-icon">🎯</span>Oportunidades</button>
+  <button class="nav-btn" onclick="goTo('reportes',this)"><span class="nav-icon">📈</span>Reportes de ingresos</button>
   <button class="nav-btn" onclick="goTo('anual',this)"><span class="nav-icon">📅</span>Resumen anual</button>
   <button class="nav-btn" onclick="goTo('captacion',this)"><span class="nav-icon">📈</span>Captación</button>
+  <button class="nav-btn" onclick="goTo('furgones',this)"><span class="nav-icon">🚐</span>Furgones</button>
+  <button class="nav-btn" onclick="goTo('cupos',this)"><span class="nav-icon">🟢</span>Cupos</button>
+  </div>
 
   <div class="nav-sep"></div>
-  <button class="nav-btn" onclick="goTo('reportes',this)"><span class="nav-icon">📈</span>Reportes de ingresos</button>
   <button class="nav-btn" onclick="goTo('historial',this)"><span class="nav-icon">📋</span>Historial de cambios</button>
   <button class="nav-btn" onclick="goTo('config',this)"><span class="nav-icon">⚙️</span>Configuración</button>
 </div>
@@ -7475,7 +7480,7 @@ window.renderCurrent = function(){
 const CURSOS   = ['PKA','PKB','KA','KB','1A','1B','2A','2B','3A','3B','4A','4B','5A','5B','6A','6B','7A','7B','8A','8B'];
 const SECTORES = ['Estación','Centro','Porongo','Retulemu'];
 const MOTIVOS  = {domicilio:'Cambio de domicilio', jornada:'Cambio de jornada', repite:'Repite curso', otro:'Otro'};
-const ESTADOS  = {inscrito:'Inscrito', en_espera:'En espera', confirmado:'Confirmado', desiste:'Desiste'};
+const ESTADOS  = {inscrito:'Inscrito', ofrecido:'Cupo ofrecido', confirmado:'Confirmado', en_espera:'En espera', desiste:'Desiste'};
 const TIPOS    = {antiguo:'Antiguo', hermano:'Hermano', nuevo:'Nuevo'};
 const SERVICIOS = {completo:'Completo', ida_colegio:'Medio · ida al colegio', regreso_casa:'Medio · regreso a casa'};
 const SERV_CORTO = {completo:'Completo', ida_colegio:'Medio ida', regreso_casa:'Medio regreso', medio:'Medio (sin sentido)'};
@@ -7487,6 +7492,8 @@ const ST = {
   base:[], insc:[],
   q:'', tab:'inscritos', fSector:'', fEstado:'', fServ:'', fMsg:'',
   anuladas:[], envios:[], plantillas:{}, sinTablasMsg:false,
+  furgones:[], cfg:{}, sinTablasAsig:false, fAsig:'',
+  noCont:[], sinTablaNoCont:false, fSR:{jor:'', curso:'', sector:'', seg:''}, fPC:{jor:'', curso:'', sector:''},
   ctx:null
 };
 
@@ -7551,7 +7558,7 @@ function motivoProbable(base, curso27, sector27, cambioDir){
 // ── Consultas sobre el estado ────────────────────────────────────
 const inscPorAlumno = id => ST.insc.find(i => i.alumno_2026_id === id) || null;
 const vigentes      = () => ST.insc.filter(i => i.estado !== 'desiste');
-const renovables    = () => ST.base.filter(a => !a.baja_fecha && !esEgreso(a.curso));
+const renovables    = () => ST.base.filter(a => !a.baja_fecha && !esEgreso(a.curso) && !noContinuaDe(a.id));
 const sinRenovar    = () => renovables().filter(a => !inscPorAlumno(a.id));
 const egresan       = () => ST.base.filter(a => !a.baja_fecha && esEgreso(a.curso));
 const revisarSector = () => vigentes().filter(i => !i.sector_2027);
@@ -7640,6 +7647,8 @@ async function cargar(){
     ST.insc = (insc || []).filter(i => !i.anulada);
     ST.anuladas = (insc || []).filter(i => i.anulada);
     await cargarMensajes();
+    await cargarAsignacion();
+    await cargarNoContinuan();
     ST.cargado = true;
   }catch(err){
     console.error('[Inscripción 2027] carga:', err);
@@ -7717,12 +7726,15 @@ function render(){
   <div class="sub-tabs" style="margin-top:4px">
     ${tabBtn('inscritos', `Inscritos (${ST.insc.length})`)}
     ${tabBtn('sinrenovar', `Sin renovar (${sinRenovar().length})`)}
+    ${tabBtn('porcurso', 'Por curso')}
+    ${tabBtn('nocont', `No continúan (${noContinuan().length})`)}
     ${tabBtn('revisar', `Revisar sector (${nRev})`)}
     ${tabBtn('jornada', `Jornada por confirmar (${nJor})`)}
+    ${tabBtn('asignacion', '🚐 Asignación')}
     ${tabBtn('anuladas', `Anuladas (${ST.anuladas.length})`)}
   </div>
-  ${ST.tab === 'sinrenovar' ? sinRenovarHtml() : ST.tab === 'revisar' ? listaHtml(revisarSector(), true)
-    : ST.tab === 'jornada' ? jornadaHtml() : ST.tab === 'anuladas' ? anuladasHtml() : listaHtml(ST.insc, false)}
+  ${ST.tab === 'sinrenovar' ? sinRenovarHtml() : ST.tab === 'porcurso' ? porCursoHtml() : ST.tab === 'nocont' ? noContinuanHtml() : ST.tab === 'revisar' ? listaHtml(revisarSector(), true)
+    : ST.tab === 'jornada' ? jornadaHtml() : ST.tab === 'anuladas' ? anuladasHtml() : ST.tab === 'asignacion' ? asignacionHtml() : listaHtml(ST.insc, false)}
   `;
   el.innerHTML = h;
 }
@@ -7762,6 +7774,10 @@ function resultadosHtml(){
       estado = badge('✓ Inscrito 2027', 'var(--gr-bg)', 'var(--gr)') +
         `<div class="ins27-sub">2027: ${e(i.curso_2027)}${jorPend(i) ? ' ⏳ jornada por confirmar' : ''} · ${e(i.sector_2027 || 'Revisar sector')} · ${e(servTxt(i.servicio))} · ${e(ESTADOS[i.estado] || i.estado)}</div>`;
       boton = `<button class="btn btn-sm" onclick="INS27.abrirEditar('${i.id}')">Ver / editar</button>`;
+    }else if(noContinuaDe(a.id)){
+      const nc = noContinuaDe(a.id);
+      estado = badge('No continúa: ' + (MOTIVOS_NOCONT[nc.motivo] || nc.motivo), 'var(--rd-bg)', 'var(--rd)');
+      boton = `<button class="btn btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Inscribir igual</button>`;
     }else if(a.baja_fecha){
       estado = badge('Baja en 2026', 'var(--rd-bg)', 'var(--rd)');
       boton = `<button class="btn btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Reinscribir</button>`;
@@ -7861,21 +7877,7 @@ function listaHtml(lista, soloRevisar){
     </tr>`).join('') + `</tbody></table></div></div>`;
 }
 
-function sinRenovarHtml(){
-  const rows = sinRenovar().slice().sort((a, b) =>
-    String(a.sector).localeCompare(String(b.sector)) || norm(a.nombre).localeCompare(norm(b.nombre)));
-  const nEg = egresan().length;
-  const nota = `<div class="ins27-sub" style="margin-bottom:8px">Alumnos 2026 que aún no renuevan: es la lista para llamar antes de liberar cupos.
-    ${nEg ? `No incluye ${nEg} alumno(s) de 8° que egresan.` : ''}</div>`;
-  if(!rows.length) return `<div class="card"><div class="card-body">${nota}<div class="ins27-hint">Todos los antiguos ya renovaron.</div></div></div>`;
-  return `<div class="card"><div class="card-body" style="overflow:auto">${nota}
-    <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Curso 2026</th><th>Sector 2026</th><th>Servicio 2026</th><th>Contacto 2026</th><th></th></tr></thead><tbody>` +
-    rows.map(a => `<tr>
-      <td><b>${e(a.nombre)}</b></td><td>${e(a.curso)}</td><td>${e(a.sector)}</td><td>${e(servTxt(servicioBase(a)))}</td>
-      <td class="ins27-sub">${e([a.apoderado, a.telefono || a.telefono_2026, a.direccion_2026].filter(Boolean).join(' · ') || 'sin datos')}</td>
-      <td><button class="btn btn-p btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Renovar →</button></td></tr>`).join('') +
-    `</tbody></table></div></div>`;
-}
+// (sinRenovarHtml: ver bloque SIN RENOVAR más abajo)
 
 // ── Jornada por confirmar ────────────────────────────────────────
 function jornadaHtml(){
@@ -8294,6 +8296,7 @@ async function guardar(){
 
   // Supabase confirmó: recién ahora se actualiza la memoria
   const fila = res.data;
+  if(esAnt && !ctx.insc && noContinuaDe(ctx.base.id)) await cerrarRegistroNoCont(ctx.base.id, 'Se inscribió 2027', false);
   const pos = ST.insc.findIndex(x => x.id === fila.id);
   if(pos >= 0) ST.insc[pos] = fila; else ST.insc.push(fila);
 
@@ -8316,6 +8319,12 @@ function cerrar(){
 async function estado(id, nuevo){
   const i = ST.insc.find(x => x.id === id);
   if(!i || i.estado === nuevo) return;
+  // Ofrecer y confirmar cupo tienen su propio flujo (furgón, fecha límite, pago)
+  if(nuevo === 'ofrecido'){
+    if(i.furgon_id) await ofrecer(id); else alert('Primero asigna un furgón en la pestaña 🚐 Asignación.');
+    render(); return;
+  }
+  if(nuevo === 'confirmado'){ render(); abrirConfirmar(id); return; }
   if(nuevo === 'desiste' && !confirm(`¿Marcar a ${i.nombre} como "Desiste"? Su cupo queda libre.`)){ render(); return; }
   const {data, error} = await _sb.from('inscripciones_2027').update({estado:nuevo}).eq('id', id).select().single();
   if(error || !data){
@@ -8344,6 +8353,9 @@ function filasExport(){
       'Apoderado': i.apoderado || '', 'RUT apoderado': i.rut_apoderado || '', 'Teléfono': i.telefono || '',
       'Dirección': i.direccion || '', 'Familia': i.familia_id || '', 'Estado': ESTADOS[i.estado] || i.estado,
       'Observaciones': i.obs || '',
+      'Furgón 2027': (furgonDe(i.furgon_id) || {}).nombre || '', 'Prioridad efectiva': TIER_TXT[tierDe(i)] || '',
+      'Oferta vence': i.oferta_vence || '', 'Pago confirmación': i.pago_conf_monto || '', 'Fecha pago confirmación': i.pago_conf_fecha || '',
+      'Contrato firmado': i.contrato_firmado ? 'Sí' : 'No', 'Acuerdo deuda': ACUERDOS[i.deuda_acuerdo] || '',
       'Último mensaje': (u => u ? `${(PLANTILLAS[u.plantilla] || {}).nombre || u.plantilla} · ${fechaHora(u.created_at)} · ${u.usuario || ''}` : '')(ultimoEnvio(i.id)),
       'ID': i.id
     }));
@@ -8351,7 +8363,8 @@ function filasExport(){
 function filasSinRenovar(){
   return sinRenovar().map(a => ({'Nombre': a.nombre, 'Curso 2026': a.curso, 'Sector 2026': a.sector,
     'Curso 2027 sugerido': cursoSiguiente(a.curso), 'Servicio 2026': SERV_CORTO[servicioBase(a)] || '', 'Apoderado 2026': a.apoderado || '',
-    'Teléfono 2026': a.telefono || a.telefono_2026 || '', 'Dirección 2026': a.direccion_2026 || ''}));
+    'Teléfono 2026': a.telefono || a.telefono_2026 || '', 'Dirección 2026': a.direccion_2026 || '',
+    'Último seguimiento': (u => u ? `${fechaHora(u.created_at)} · ${u.usuario || ''}` : '')(enviosBase(a.id)[0])}));
 }
 function sello(){
   const d = new Date(), p = n => String(n).padStart(2, '0');
@@ -8394,6 +8407,10 @@ async function exportar(tipo){
     const anul = ST.anuladas.map(i => ({'Nombre': i.nombre, 'Curso 2027': i.curso_2027, 'Motivo': MOTIVOS_ANULA[i.anulada_motivo] || i.anulada_motivo || '',
       'Detalle': i.anulada_detalle || '', 'Anulada por': i.anulada_por || '', 'Fecha': fechaHora(i.anulada_en), 'ID': i.id}));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(anul.length ? anul : [{'Sin datos':''}]), 'Anuladas');
+    const nocont = noContinuan().map(r => { const a = ST.base.find(x => x.id === r.alumno_2026_id) || {};
+      return {'Nombre': a.nombre || '', 'Curso 2026': a.curso || '', 'Sector 2026': a.sector || '', 'Motivo': MOTIVOS_NOCONT[r.motivo] || r.motivo,
+        'Detalle': r.detalle || '', 'Registrado por': r.registrado_por || '', 'Fecha': fechaHora(r.created_at)}; });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(nocont.length ? nocont : [{'Sin datos':''}]), 'No continúan');
     XLSX.writeFile(wb, nombre + '.xlsx');
   }catch(ex){
     console.warn('[Inscripción 2027] Excel falló, se descarga CSV:', ex);
@@ -8574,9 +8591,25 @@ Le escribimos de *Conexión Escolar*. Por ahora, la inscripción 2027 de *{alumn
 Si se libera un cupo, le avisaremos por este medio de inmediato.
 
 Gracias por su paciencia y confianza 🚐
+*Conexión Escolar* · Conectando hogares y escuelas con confianza`},
+  seguimiento: {nombre:'Seguimiento: aún sin inscripción', texto:
+`{saludo}
+Le escribimos de *Conexión Escolar* 🚐 Estamos organizando los recorridos 2027 y aún no tenemos registrada la inscripción de *{alumno}*. Quizás se pasó entre tantas actividades de fin de año 😊
+
+Si desea continuar con nosotros, puede inscribirlo por este mismo medio. Estos son los datos que tenemos:
+• Curso 2027 (estimado): {curso}
+• Sector: {sector}
+• Servicio: {servicio}
+• Dirección: {direccion}
+
+Solo responda si todo sigue igual o indíquenos lo que cambió.
+
+Y si este año no necesitará el servicio, también nos ayuda saberlo para organizar los cupos.
+
+Saludos cordiales,
 *Conexión Escolar* · Conectando hogares y escuelas con confianza`}
 };
-const PLANT_POR_ESTADO = {inscrito:'confirmacion', confirmado:'cupo', en_espera:'espera'};
+const PLANT_POR_ESTADO = {inscrito:'confirmacion', ofrecido:'cupo', confirmado:'cupo', en_espera:'espera'};
 let _msgId = null;
 
 function usuarioActual(){
@@ -8611,7 +8644,7 @@ function construirMensaje(i, clave){
     '{servicio}': SERVICIOS[i.servicio] || '',
     '{sector}': i.sector_2027 || '',
     '{direccion}': i.direccion || '',
-    '{plazo}': ST.plantillas._plazo || '[definir plazo en ✏ Plantillas]'
+    '{plazo}': i.oferta_vence ? fechaLarga(i.oferta_vence) : (ST.plantillas._plazo || '[definir plazo en ✏ Plantillas]')
   };
   let t = textoPlantilla(clave);
   Object.entries(vars).forEach(([k, v]) => { t = t.split(k).join(v); });
@@ -8622,7 +8655,7 @@ function construirMensaje(i, clave){
 function abrirMensaje(id){
   const i = ST.insc.find(x => x.id === id);
   if(!i) return;
-  _msgId = id;
+  _msgId = id; _msgBase = null;
   const clave = PLANT_POR_ESTADO[i.estado] || 'confirmacion';
   const tels = telefonosWA(i.telefono);
   const hist = enviosDe(id);
@@ -8631,7 +8664,7 @@ function abrirMensaje(id){
     ${ST.sinTablasMsg ? `<div class="ins27-warn">Falta correr el SQL de mensajes en Supabase: puedes copiar y abrir WhatsApp, pero el envío no quedará registrado.</div>` : ''}
     <div class="ins27-g2">
       <div class="fg"><label>Plantilla</label><select id="ins27MsgPl" onchange="INS27.cambiarPlantilla()">
-        ${Object.entries(PLANTILLAS).map(([k, p]) => `<option value="${k}" ${k === clave ? 'selected' : ''}>${e(p.nombre)}</option>`).join('')}</select></div>
+        ${Object.entries(PLANTILLAS).filter(([k]) => k !== 'seguimiento').map(([k, p]) => `<option value="${k}" ${k === clave ? 'selected' : ''}>${e(p.nombre)}</option>`).join('')}</select></div>
       <div class="fg"><label>Enviar a</label>${tels.length
         ? `<select id="ins27MsgTel">${tels.map(t => `<option value="${t}">+${e(t)}</option>`).join('')}</select>`
         : `<input id="ins27MsgTel" placeholder="569XXXXXXXX">`}</div>
@@ -8644,13 +8677,14 @@ function abrirMensaje(id){
   document.getElementById('movInsc27Msg').classList.add('open');
 }
 function cambiarPlantilla(){
+  if(_msgBase) return;
   const i = ST.insc.find(x => x.id === _msgId);
   if(!i) return;
   document.getElementById('ins27MsgTxt').value = construirMensaje(i, val('ins27MsgPl'));
 }
 function cerrarMensaje(){
   document.getElementById('movInsc27Msg').classList.remove('open');
-  _msgId = null;
+  _msgId = null; _msgBase = null;
 }
 async function copiarMensaje(){
   const ta = document.getElementById('ins27MsgTxt'), b = document.getElementById('ins27BtnCopiar');
@@ -8670,17 +8704,19 @@ function msgError(t){
   el.style.display = t ? '' : 'none'; el.textContent = t || '';
 }
 async function marcarEnviado(){
-  const i = ST.insc.find(x => x.id === _msgId);
+  const base = _msgBase ? ST.base.find(x => x.id === _msgBase) : null;
+  const i = base ? {nombre:base.nombre} : ST.insc.find(x => x.id === _msgId);
   if(!i) return;
-  const row = {inscripcion_id:i.id, plantilla:val('ins27MsgPl'), telefono:String(val('ins27MsgTel')).replace(/\D/g, '') || null,
+  const row = {plantilla:val('ins27MsgPl'), telefono:String(val('ins27MsgTel')).replace(/\D/g, '') || null,
     texto:document.getElementById('ins27MsgTxt').value, usuario:usuarioActual()};
+  if(base) row.alumno_2026_id = base.id; else row.inscripcion_id = i.id;
   const b = document.getElementById('ins27BtnEnviado');
   b.disabled = true;
   const {data, error} = await _sb.from('inscripciones_2027_envios').insert(row).select().single();
   b.disabled = false;
   if(error || !data){
     console.error('[Inscripción 2027] envío:', error);
-    msgError(/inscripciones_2027_envios|does not exist|schema cache/.test((error && error.message) || '')
+    msgError(/inscripciones_2027_envios|does not exist|schema cache|alumno_2026_id|not-null|null value/.test((error && error.message) || '')
       ? 'No quedó registrado: falta correr el SQL de mensajes en Supabase.'
       : 'No quedó registrado: ' + ((error && error.message) || 'error de conexión') + '. Vuelve a intentar.');
     return;
@@ -8747,6 +8783,700 @@ async function cargarMensajes(){
   }
 }
 
+// ═══ ASIGNACIÓN 2027: capacidad, prioridad con deuda familiar, ofertas ══
+
+// ── Tramos del día y qué tramos usa cada alumno ────────────────────
+// Mediodía es una vuelta combinada: primero lleva a jornada tarde (llega ~12:50) y luego
+// trae a jornada mañana junto con la prebásica tarde (entra 13:40) → dos tramos distintos.
+const TRAMOS = [
+  {k:'m_ida',    t:'Mañana · ida',              c:'A ida'},
+  {k:'md_lleva', t:'Mediodía · lleva tarde',    c:'B ida'},
+  {k:'md_trae',  t:'Mediodía · trae mañana + prebásica tarde', c:'A regreso + PK/K B ida'},
+  {k:'t_reg',    t:'Tarde · regreso',           c:'B regreso'}
+];
+const ESTADOS_OCUPAN = new Set(['inscrito', 'ofrecido', 'confirmado']);   // con furgón asignado
+const FERIADOS = new Set(['2026-12-08', '2026-12-25', '2027-01-01']);
+
+function tramosDe(i){
+  const jor = i.jornada_2027 || jornadaDe(i.curso_2027);
+  const pre = /^(PK|K)[AB]$/.test(String(i.curso_2027 || ''));
+  const serv = i.servicio || 'completo';               // sin dato: se asume completo (conservador)
+  const ida = jor === 'Mañana' ? 'm_ida' : (pre ? 'md_trae' : 'md_lleva');
+  const reg = jor === 'Mañana' ? 'md_trae' : 't_reg';
+  if(serv === 'ida_colegio') return [ida];
+  if(serv === 'regreso_casa') return [reg];
+  return [ida, reg];
+}
+const furgonDe = id => ST.furgones.find(f => f.id === id) || null;
+const furgonesActivos = () => ST.furgones.filter(f => f.activo !== false).sort((a, b) => (a.orden || 0) - (b.orden || 0) || String(a.nombre).localeCompare(String(b.nombre)));
+
+function ocupacion(excluirId){
+  const occ = {};
+  ST.furgones.forEach(f => { occ[f.id] = {m_ida:0, md_lleva:0, md_trae:0, t_reg:0}; });
+  ST.insc.forEach(i => {
+    if(!i.furgon_id || !occ[i.furgon_id] || !ESTADOS_OCUPAN.has(i.estado) || i.id === excluirId) return;
+    tramosDe(i).forEach(t => { occ[i.furgon_id][t]++; });
+  });
+  return occ;
+}
+function cabe(f, occF, i){
+  const cap = Number(f.asientos) || 0;
+  return cap > 0 && tramosDe(i).every(t => (occF[t] || 0) + 1 <= cap);
+}
+
+// ── Deuda familiar y prioridad efectiva ────────────────────────────
+// La familia es la unidad: si un apoderado paga por varios hijos, la deuda se suma.
+let _deudaCache = null;
+function deudaAlumnoCache(id){
+  if(!_deudaCache) _deudaCache = {};
+  if(!(id in _deudaCache)) _deudaCache[id] = deuda2026(id);
+  return _deudaCache[id];
+}
+function deudaFamilia(i){
+  const ids = i.familia_id
+    ? ST.base.filter(a => a.familia_id === i.familia_id).map(a => a.id)
+    : (i.alumno_2026_id ? [i.alumno_2026_id] : []);
+  let total = 0; const det = [];
+  ids.forEach(id => {
+    const d = deudaAlumnoCache(id);
+    if(d && d.total > 0){
+      total += d.total;
+      const a = ST.base.find(x => x.id === id);
+      det.push(`${capNombre(a ? a.nombre : '')}: ${plata(d.total)} (${d.meses.join(', ')})`);
+    }
+  });
+  return {total, det};
+}
+const ACUERDOS = {convenio:'Convenio de pago', pagada:'Deuda pagada', excepcion:'Excepción autorizada'};
+const TIER_TXT = {1:'Antiguo al día', 2:'Hermano', 3:'Con deuda sin acuerdo', 4:'Nuevo'};
+function tierDe(i){
+  const conDeuda = deudaFamilia(i).total > 0 && !i.deuda_acuerdo;
+  if(i.tipo === 'antiguo') return conDeuda ? 3 : 1;
+  if(i.tipo === 'hermano') return conDeuda ? 3 : 2;
+  return 4;
+}
+function ranking(){
+  return ST.insc.filter(i => i.estado !== 'desiste')
+    .map(i => ({i, tier:tierDe(i)}))
+    .sort((a, b) => (a.tier - b.tier) || String(a.i.hora_llegada).localeCompare(String(b.i.hora_llegada)));
+}
+
+// ── Plazo configurable ─────────────────────────────────────────────
+const cfg = (k, def) => (ST.cfg[k] != null && ST.cfg[k] !== '') ? ST.cfg[k] : def;
+const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function calcVence(desde){
+  const fija = cfg('plazo_fecha_fija', '');
+  if(fija) return fija;
+  const n = Math.max(1, parseInt(cfg('plazo_dias', '5'), 10) || 5);
+  const habiles = cfg('plazo_tipo', 'habiles') === 'habiles';
+  const d = new Date(desde || Date.now());
+  let k = 0;
+  while(k < n){
+    d.setDate(d.getDate() + 1);
+    const dow = d.getDay();
+    if(!habiles || (dow !== 0 && dow !== 6 && !FERIADOS.has(isoLocal(d)))) k++;
+  }
+  return isoLocal(d);
+}
+function fechaLarga(iso){
+  if(!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('es-CL', {weekday:'long', day:'numeric', month:'long'});
+}
+const fechaCorta = iso => { if(!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}`; };
+const ofertaVencida = i => i.estado === 'ofrecido' && i.oferta_vence && i.oferta_vence < isoLocal(new Date());
+function textoPlazo(){
+  const fija = cfg('plazo_fecha_fija', '');
+  if(fija) return `fecha fija: ${fechaLarga(fija)}`;
+  return `${cfg('plazo_dias', '5')} días ${cfg('plazo_tipo', 'habiles') === 'habiles' ? 'hábiles' : 'corridos'} desde la oferta`;
+}
+
+// ── Carga ──────────────────────────────────────────────────────────
+async function cargarAsignacion(){
+  try{
+    const [fu, cf] = await Promise.all([
+      _sb.from('insc27_furgones').select('*'),
+      _sb.from('insc27_config').select('*')
+    ]);
+    if(fu.error) throw fu.error;
+    if(cf.error) throw cf.error;
+    ST.furgones = fu.data || [];
+    ST.cfg = {};
+    (cf.data || []).forEach(r => { ST.cfg[r.clave] = r.valor; });
+    ST.sinTablasAsig = false;
+  }catch(err){
+    console.warn('[Inscripción 2027] asignación sin tablas:', err && err.message);
+    ST.furgones = []; ST.cfg = {}; ST.sinTablasAsig = true;
+  }
+}
+
+// ── Vista ──────────────────────────────────────────────────────────
+function asignacionHtml(){
+  _deudaCache = null;
+  if(ST.sinTablasAsig) return `<div class="card"><div class="card-body"><div class="ins27-warn">
+    Falta correr el SQL de asignación en Supabase (tablas insc27_furgones e insc27_config).</div></div></div>`;
+  const occ = ocupacion();
+  const fs = furgonesActivos();
+  const sinCap = fs.filter(f => !(Number(f.asientos) > 0));
+  const rk = ranking();
+  const nOfre = ST.insc.filter(i => i.estado === 'ofrecido').length;
+  const nVenc = ST.insc.filter(ofertaVencida).length;
+  const nConf = ST.insc.filter(i => i.estado === 'confirmado').length;
+  const nSinF = ST.insc.filter(i => i.estado === 'inscrito' && !i.furgon_id).length;
+  const nAsig = ST.insc.filter(i => i.estado === 'inscrito' && i.furgon_id).length;
+
+  let h = `<div class="card"><div class="card-head"><span>Asignación de cupos 2027</span>
+    <span class="ins27-acts">
+      <button class="btn btn-sm" onclick="INS27.abrirConfigAsig()">⚙ Capacidad y plazo</button>
+      <button class="btn btn-sm" onclick="INS27.sugerirAsig()">✨ Sugerir asignación</button>
+      <button class="btn btn-p btn-sm" onclick="INS27.ofrecerAsignados()" ${nAsig ? '' : 'disabled'}>Ofrecer cupo a asignados (${nAsig})</button>
+    </span></div><div class="card-body">
+    <div class="ins27-sub">Plazo para confirmar: <b>${e(textoPlazo())}</b> · Sin furgón: <b>${nSinF}</b> · Asignados sin ofrecer: <b>${nAsig}</b> ·
+      Ofrecidos: <b>${nOfre}</b>${nVenc ? ` (<span style="color:var(--rd)">${nVenc} vencidos</span>)` : ''} · Confirmados: <b>${nConf}</b></div>
+    ${sinCap.length || !fs.length ? `<div class="ins27-warn" style="margin-top:8px">Capacidad por completar con Olga: ${fs.length
+      ? e(sinCap.map(f => f.nombre).join(', ')) + ' sin asientos definidos.' : 'no hay furgones configurados.'}
+      Usa <b>⚙ Capacidad y plazo</b>. Mientras tanto se puede asignar a mano, sin control de cupos.</div>` : ''}
+    <div id="ins27Sug2"></div>
+    <div style="overflow:auto;margin-top:8px"><table class="ins27-tab"><thead><tr><th>Furgón</th><th>Sectores</th><th>Asientos</th>
+      ${TRAMOS.map(t => `<th title="${e(t.c)}">${e(t.t)}</th>`).join('')}</tr></thead><tbody>
+      ${fs.map(f => {
+        const cap = Number(f.asientos) || 0;
+        return `<tr><td><b>${e(f.nombre)}</b></td><td class="ins27-sub">${e((f.sectores || []).join(', ') || '—')}</td><td>${cap || '<i>por definir</i>'}</td>
+          ${TRAMOS.map(t => { const n = occ[f.id] ? occ[f.id][t.k] : 0; return `<td>${semaforo(n, cap)}</td>`; }).join('')}</tr>`;
+      }).join('')}
+    </tbody></table></div>
+    <div class="ins27-sub" style="margin-top:4px">Cuentan los alumnos con furgón en estado Inscrito, Cupo ofrecido o Confirmado. Servicio sin definir se cuenta como completo.</div>
+  </div></div>`;
+
+  // Ranking
+  h += `<div class="card"><div class="card-body" style="overflow:auto">
+    <div class="ins27-acts" style="margin-bottom:8px">
+      <select class="ins27-sel" onchange="INS27.setAsigFiltro(this.value)">
+        ${[['', 'Todos (sin desistidos)'], ['sinf', 'Sin furgón'], ['asig', 'Asignados sin ofrecer'], ['ofre', 'Cupo ofrecido'], ['venc', 'Oferta vencida'],
+          ['conf', 'Confirmados'], ['esp', 'En espera'], ['deuda', 'Con deuda sin acuerdo']]
+          .map(([k, t]) => `<option value="${k}" ${ST.fAsig === k ? 'selected' : ''}>${e(t)}</option>`).join('')}
+      </select>
+      <span class="ins27-sub">Orden: antiguo al día → hermano → con deuda sin acuerdo → nuevo; luego hora de llegada.</span></div>
+    <table class="ins27-tab"><thead><tr><th>#</th><th>Alumno</th><th>Prioridad</th><th>Deuda familiar</th><th>Sector · servicio</th><th>Curso</th><th>Furgón</th><th>Cupo</th><th></th></tr></thead><tbody>`;
+  let n = 0;
+  rk.forEach(({i, tier}) => {
+    n++;
+    if(!pasaFiltroAsig(i, tier)) return;
+    const df = deudaFamilia(i);
+    h += `<tr class="${i.estado === 'en_espera' ? 'ins27-off' : ''}">
+      <td>${n}</td>
+      <td><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}</td>
+      <td><span class="badge ins27-tier${tier}">${e(TIER_TXT[tier])}</span></td>
+      <td>${df.total ? `<span class="badge" style="background:var(--rd-bg);color:var(--rd)" title="${e(df.det.join(' · '))}">${e(plata(df.total))}</span>` : '<span class="ins27-sub">Al día</span>'}
+        ${i.deuda_acuerdo ? `<div class="ins27-sub" title="${e(i.deuda_acuerdo_detalle || '')}">✓ ${e(ACUERDOS[i.deuda_acuerdo] || '')}</div>` : ''}
+        ${df.total || i.deuda_acuerdo ? `<button class="btn btn-sm" onclick="INS27.abrirAcuerdo('${i.id}')">Acuerdo</button>` : ''}</td>
+      <td>${e(i.sector_2027 || 'Revisar')}<div class="ins27-sub">${e(servTxt(i.servicio))}</div></td>
+      <td style="white-space:nowrap">${e(i.curso_2027)}${jorPend(i) ? ' ⏳' : ''}</td>
+      <td>${selFurgon(i)}</td>
+      <td style="white-space:nowrap">${celdaCupo(i)}</td>
+      <td><button class="btn btn-sm" title="Mensaje WhatsApp" onclick="INS27.abrirMensaje('${i.id}')">💬</button></td></tr>`;
+  });
+  h += `</tbody></table></div></div>`;
+  return h;
+}
+function semaforo(n, cap){
+  if(!cap) return `<span class="ins27-sub">${n}</span>`;
+  const p = n / cap;
+  const col = p > 1 ? 'var(--rd)' : p >= 0.9 ? 'var(--am)' : 'var(--gr)';
+  return `<b style="color:${col}">${n}</b><span class="ins27-sub"> / ${cap}</span>`;
+}
+function pasaFiltroAsig(i, tier){
+  switch(ST.fAsig){
+    case 'sinf': return i.estado === 'inscrito' && !i.furgon_id;
+    case 'asig': return i.estado === 'inscrito' && !!i.furgon_id;
+    case 'ofre': return i.estado === 'ofrecido';
+    case 'venc': return ofertaVencida(i);
+    case 'conf': return i.estado === 'confirmado';
+    case 'esp':  return i.estado === 'en_espera';
+    case 'deuda': return tier === 3;
+    default: return true;
+  }
+}
+function selFurgon(i){
+  const fs = furgonesActivos();
+  if(!fs.length) return '<span class="ins27-sub">—</span>';
+  const bloq = i.estado === 'confirmado';
+  return `<select class="ins27-sel" ${bloq ? 'disabled title="Confirmado: libera el cupo para cambiarlo"' : ''} onchange="INS27.asignarFurgon('${i.id}', this.value)">
+    <option value="">— Sin furgón —</option>
+    ${fs.map(f => `<option value="${f.id}" ${i.furgon_id === f.id ? 'selected' : ''}>${e(f.nombre)}${(f.sectores || []).includes(i.sector_2027) ? '' : ' (otro sector)'}</option>`).join('')}
+  </select>`;
+}
+function celdaCupo(i){
+  if(i.estado === 'confirmado') return `<span class="badge" style="background:var(--gr-bg);color:var(--gr)">✓ Confirmado</span>
+    <div class="ins27-sub">${i.pago_conf_monto ? e(plata(i.pago_conf_monto)) + ' · ' : ''}${e(fechaCorta(i.pago_conf_fecha))}${i.contrato_firmado ? ' · contrato ✓' : ' · sin contrato'}</div>
+    <button class="btn btn-sm" onclick="INS27.liberar('${i.id}')">Liberar</button>`;
+  if(i.estado === 'ofrecido'){
+    const venc = ofertaVencida(i);
+    return `<span class="badge" style="background:${venc ? 'var(--rd-bg)' : 'var(--bl-bg)'};color:${venc ? 'var(--rd)' : 'var(--bl)'}">${venc ? 'Vencida' : 'Ofrecido'} · ${e(fechaCorta(i.oferta_vence))}</span>
+      <div style="margin-top:3px"><button class="btn btn-p btn-sm" onclick="INS27.abrirConfirmar('${i.id}')">Confirmar</button>
+      <button class="btn btn-sm" onclick="INS27.liberar('${i.id}')">Liberar</button></div>`;
+  }
+  if(i.estado === 'en_espera') return `<span class="ins27-sub">En espera</span>${i.furgon_id ? ` <button class="btn btn-sm" onclick="INS27.ofrecer('${i.id}')">Ofrecer</button>` : ''}`;
+  if(i.furgon_id) return `<button class="btn btn-sm" onclick="INS27.ofrecer('${i.id}')">Ofrecer cupo</button>`;
+  return '<span class="ins27-sub">Asignar furgón</span>';
+}
+
+// ── Acciones (Supabase primero; memoria solo si resulta) ──────────
+async function actualizarInsc(id, upd, histTxt){
+  const {data, error} = await _sb.from('inscripciones_2027').update(upd).eq('id', id).select().single();
+  if(error || !data){
+    console.error('[Inscripción 2027] asignación:', error);
+    alert('No se guardó: ' + ((error && error.message) || 'error de conexión') +
+      (/furgon_id|oferta_|pago_conf|deuda_acuerdo|contrato_firmado|estado_check/.test((error && error.message) || '') ? '. Falta correr el SQL de asignación.' : '. No se modificó nada.'));
+    return null;
+  }
+  ST.insc[ST.insc.findIndex(x => x.id === id)] = data;
+  try{ if(histTxt && typeof _addHistorial === 'function') _addHistorial('Inscripción 2027', histTxt); }catch(_){}
+  return data;
+}
+async function asignarFurgon(id, furgonId){
+  const i = ST.insc.find(x => x.id === id);
+  if(!i) return;
+  if(furgonId){
+    const f = furgonDe(furgonId);
+    const occ = ocupacion(i.id)[furgonId] || {};
+    if(f && Number(f.asientos) > 0 && ESTADOS_OCUPAN.has(i.estado) && !cabe(f, occ, i) &&
+       !confirm(`${f.nombre} quedaría sobre su capacidad (${f.asientos} asientos) en al menos un tramo. ¿Asignar igual?`)){ render(); return; }
+    if(f && i.sector_2027 && !(f.sectores || []).includes(i.sector_2027) &&
+       !confirm(`${f.nombre} no atiende ${i.sector_2027}. ¿Asignar igual?`)){ render(); return; }
+  }
+  const f = furgonDe(furgonId);
+  await actualizarInsc(id, {furgon_id: furgonId || null}, `Furgón · ${i.nombre} · ${f ? f.nombre : 'sin furgón'}`);
+  render();
+}
+async function ofrecer(id, silencioso){
+  const i = ST.insc.find(x => x.id === id);
+  if(!i || !i.furgon_id) return false;
+  if(!silencioso){
+    const df = deudaFamilia(i);
+    const aviso = (df.total > 0 && !i.deuda_acuerdo) ? `\n\n⚠ Tiene deuda familiar de ${plata(df.total)} sin acuerdo registrado.` : '';
+    if(!confirm(`¿Ofrecer cupo a ${i.nombre} en ${furgonDe(i.furgon_id).nombre}?\nVence: ${fechaLarga(calcVence())}.${aviso}`)) return false;
+  }
+  const vence = calcVence();
+  const ok = await actualizarInsc(id, {estado:'ofrecido', oferta_en:new Date().toISOString(), oferta_vence:vence},
+    `Cupo ofrecido · ${i.nombre} · ${furgonDe(i.furgon_id).nombre} · vence ${vence}`);
+  if(!silencioso) render();
+  return !!ok;
+}
+async function ofrecerAsignados(){
+  const lista = ranking().map(r => r.i).filter(i => i.estado === 'inscrito' && i.furgon_id);
+  if(!lista.length) return;
+  const conDeuda = lista.filter(i => deudaFamilia(i).total > 0 && !i.deuda_acuerdo).length;
+  if(!confirm(`¿Ofrecer cupo a ${lista.length} alumnos asignados?\nVencen el ${fechaLarga(calcVence())}.` +
+    (conDeuda ? `\n\n⚠ ${conDeuda} tienen deuda familiar sin acuerdo.` : '') + `\n\nDespués envía el mensaje "Cupo asignado" con 💬.`)) return;
+  let ok = 0;
+  for(const i of lista){ if(await ofrecer(i.id, true)) ok++; else break; }
+  alert(`Cupos ofrecidos: ${ok} de ${lista.length}.`);
+  render();
+}
+async function liberar(id){
+  const i = ST.insc.find(x => x.id === id);
+  if(!i) return;
+  if(!confirm(`¿Liberar el cupo de ${i.nombre}?\nPasa a Lista de espera, sin furgón ni oferta${i.estado === 'confirmado' ? ' (el pago registrado se mantiene en el historial)' : ''}.`)) return;
+  await actualizarInsc(id, {estado:'en_espera', furgon_id:null, oferta_en:null, oferta_vence:null},
+    `Cupo liberado · ${i.nombre} · ${i.estado === 'ofrecido' && ofertaVencida(i) ? 'oferta vencida' : i.estado}`);
+  render();
+}
+
+// Sugerencia: recorre el ranking y propone el primer furgón del sector con espacio en todos sus tramos,
+// prefiriendo el furgón donde ya van sus hermanos. No guarda nada hasta que se aplica.
+let _sug = [];
+function sugerirAsig(){
+  _deudaCache = null;
+  const fs = furgonesActivos().filter(f => Number(f.asientos) > 0);
+  const box = document.getElementById('ins27Sug2');
+  if(!fs.length){ box.innerHTML = `<div class="ins27-warn">Primero define los asientos de los furgones en ⚙ Capacidad y plazo.</div>`; return; }
+  const occ = ocupacion();
+  _sug = [];
+  const sinCupo = [];
+  ranking().forEach(({i, tier}) => {
+    if(i.estado !== 'inscrito' || i.furgon_id || !i.sector_2027) return;
+    const cand = fs.filter(f => (f.sectores || []).includes(i.sector_2027));
+    const famF = i.familia_id ? ST.insc.filter(x => x.familia_id === i.familia_id && x.furgon_id).map(x => x.furgon_id) : [];
+    cand.sort((a, b) => (famF.includes(b.id) - famF.includes(a.id)));
+    const f = cand.find(f => cabe(f, occ[f.id], i));
+    if(f){ tramosDe(i).forEach(t => { occ[f.id][t]++; }); _sug.push({i, f, tier}); }
+    else sinCupo.push({i, tier, motivo: cand.length ? 'sin espacio'
+      : furgonesActivos().some(f => (f.sectores || []).includes(i.sector_2027)) ? 'capacidad del furgón por definir' : 'ningún furgón atiende el sector'});
+  });
+  const sinSector = ST.insc.filter(i => i.estado === 'inscrito' && !i.furgon_id && !i.sector_2027).length;
+  box.innerHTML = `<div class="ins27-sugbox" style="margin-top:8px">
+    <b>Sugerencia:</b> ${_sug.length} asignaciones posibles · ${sinCupo.length} sin cupo${sinSector ? ` · ${sinSector} sin sector (revisar primero)` : ''}.
+    ${_sug.length ? `<div style="max-height:220px;overflow:auto;margin:6px 0">${_sug.map(s => `<div class="ins27-sub">→ ${e(s.i.nombre)} · ${e(TIER_TXT[s.tier])} · <b>${e(s.f.nombre)}</b></div>`).join('')}</div>
+      <button class="btn btn-p btn-sm" onclick="INS27.aplicarSugerencia()">Aplicar ${_sug.length} asignaciones</button>` : ''}
+    ${sinCupo.length ? `<div style="margin-top:6px"><b>Sin cupo</b> (quedan para lista de espera o decisión manual):</div>
+      ${sinCupo.map(s => `<div class="ins27-sub">· ${e(s.i.nombre)} · ${e(TIER_TXT[s.tier])} · ${e(s.motivo)}</div>`).join('')}` : ''}
+    <button class="btn btn-sm" style="margin-top:6px" onclick="document.getElementById('ins27Sug2').innerHTML=''">Cerrar</button></div>`;
+}
+async function aplicarSugerencia(){
+  if(!_sug.length || !confirm(`¿Aplicar ${_sug.length} asignaciones de furgón? Todavía no se ofrece el cupo.`)) return;
+  let ok = 0;
+  for(const s of _sug){
+    if(await actualizarInsc(s.i.id, {furgon_id:s.f.id}, null)) ok++; else break;
+  }
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027', `Asignación sugerida aplicada · ${ok} alumnos`); }catch(_){}
+  _sug = [];
+  alert(`Asignaciones guardadas: ${ok}.`);
+  render();
+}
+
+// ── Confirmar cupo (pago de confirmación 2027 + contrato) ─────────
+let _confId = null;
+function abrirConfirmar(id){
+  const i = ST.insc.find(x => x.id === id);
+  if(!i) return;
+  _confId = id;
+  document.getElementById('ins27ConfBody').innerHTML = `
+    <div class="ins27-box"><b>${e(i.nombre)}</b> · ${e(furgonDe(i.furgon_id) ? furgonDe(i.furgon_id).nombre : '')}
+      <div class="ins27-sub">${e(i.curso_2027)} · ${e(i.sector_2027 || '')} · ${e(servTxt(i.servicio))} · oferta vence ${e(fechaCorta(i.oferta_vence))}</div></div>
+    <div class="ins27-g2">
+      <div class="fg"><label>Monto pagado *</label><input id="ins27ConfMonto" inputmode="numeric" placeholder="Ej: 50000"></div>
+      <div class="fg"><label>Fecha de pago *</label><input id="ins27ConfFecha" type="date" value="${isoLocal(new Date())}"></div>
+      <div class="fg"><label>Medio</label><select id="ins27ConfMedio"><option>Transferencia</option><option>Efectivo</option><option>Otro</option></select></div>
+      <div class="fg"><label>&nbsp;</label><label class="ins27-chk"><input type="checkbox" id="ins27ConfContrato"> Contrato 2027 firmado</label></div>
+    </div>
+    <div class="fg"><label>Observación</label><input id="ins27ConfObs" placeholder="Ej: N° de transferencia"></div>
+    <div class="ins27-sub">Queda registrado en la inscripción. Al migrar a 2027 se traspasa como abono.</div>`;
+  document.getElementById('ins27ConfErr').style.display = 'none';
+  document.getElementById('movInsc27Conf').classList.add('open');
+}
+function cerrarConfirmar(){ document.getElementById('movInsc27Conf').classList.remove('open'); _confId = null; }
+async function guardarConfirmar(){
+  const i = ST.insc.find(x => x.id === _confId);
+  if(!i) return;
+  const monto = parseInt(String(val('ins27ConfMonto')).replace(/\D/g, ''), 10) || 0;
+  const fecha = val('ins27ConfFecha');
+  const err = document.getElementById('ins27ConfErr');
+  if(monto <= 0 || !fecha){ err.style.display = ''; err.textContent = 'Indica el monto y la fecha del pago.'; return; }
+  const contrato = document.getElementById('ins27ConfContrato').checked;
+  if(!contrato && !confirm('El contrato 2027 no está marcado como firmado. ¿Confirmar el cupo igual?')) return;
+  const ok = await actualizarInsc(i.id, {estado:'confirmado', pago_conf_monto:monto, pago_conf_fecha:fecha,
+    pago_conf_medio:val('ins27ConfMedio'), pago_conf_obs:val('ins27ConfObs') || null, pago_conf_por:usuarioActual(), contrato_firmado:contrato},
+    `Cupo confirmado · ${i.nombre} · ${plata(monto)} · ${fecha}${contrato ? ' · contrato firmado' : ' · sin contrato'}`);
+  if(ok){ cerrarConfirmar(); render(); }
+}
+
+// ── Acuerdo de deuda (permite mantener la prioridad) ───────────────
+let _acuId = null;
+function abrirAcuerdo(id){
+  const i = ST.insc.find(x => x.id === id);
+  if(!i) return;
+  _acuId = id;
+  const df = deudaFamilia(i);
+  document.getElementById('ins27AcuBody').innerHTML = `
+    <div class="ins27-box"><b>${e(i.nombre)}</b>
+      <div class="ins27-sub">Deuda familiar 2026: <b>${e(plata(df.total))}</b></div>
+      ${df.det.map(d => `<div class="ins27-sub">· ${e(d)}</div>`).join('')}</div>
+    <div class="fg"><label>Acuerdo</label><select id="ins27AcuTipo">
+      <option value="">Sin acuerdo (pierde prioridad)</option>
+      ${Object.entries(ACUERDOS).map(([k, t]) => `<option value="${k}" ${i.deuda_acuerdo === k ? 'selected' : ''}>${e(t)}</option>`).join('')}</select></div>
+    <div class="fg"><label>Detalle *</label><input id="ins27AcuDet" value="${e(i.deuda_acuerdo_detalle || '')}" placeholder="Ej: paga $30.000 en enero y $30.000 en febrero"></div>
+    ${i.deuda_acuerdo_por ? `<div class="ins27-sub">Registrado por ${e(i.deuda_acuerdo_por)} · ${e(fechaHora(i.deuda_acuerdo_en))}</div>` : ''}`;
+  document.getElementById('ins27AcuErr').style.display = 'none';
+  document.getElementById('movInsc27Acu').classList.add('open');
+}
+function cerrarAcuerdo(){ document.getElementById('movInsc27Acu').classList.remove('open'); _acuId = null; }
+async function guardarAcuerdo(){
+  const i = ST.insc.find(x => x.id === _acuId);
+  if(!i) return;
+  const tipo = val('ins27AcuTipo'), det = val('ins27AcuDet');
+  if(tipo && !det){ const el = document.getElementById('ins27AcuErr'); el.style.display = ''; el.textContent = 'Describe el acuerdo.'; return; }
+  const upd = tipo
+    ? {deuda_acuerdo:tipo, deuda_acuerdo_detalle:det, deuda_acuerdo_por:usuarioActual(), deuda_acuerdo_en:new Date().toISOString()}
+    : {deuda_acuerdo:null, deuda_acuerdo_detalle:null, deuda_acuerdo_por:null, deuda_acuerdo_en:null};
+  const ok = await actualizarInsc(i.id, upd, `Acuerdo de deuda · ${i.nombre} · ${tipo ? ACUERDOS[tipo] + ' · ' + det : 'quitado'}`);
+  if(ok){ cerrarAcuerdo(); render(); }
+}
+
+// ── Configuración: furgones (capacidad) y plazo ────────────────────
+function abrirConfigAsig(){
+  const fs = ST.furgones.slice().sort((a, b) => (a.orden || 0) - (b.orden || 0));
+  const capCobrixa = n => { try{ const x = Object.values(FURGONES).find(v => v.nombre === n); return x ? `Cobrixa hoy: ${x.capM}` : ''; }catch(_){ return ''; } };
+  document.getElementById('ins27CfgBody').innerHTML = `
+    <div class="ins27-sep" style="margin-top:0">Plazo para confirmar el cupo</div>
+    <div class="ins27-g2">
+      <div class="fg"><label>Días</label><input id="ins27CfgDias" type="number" min="1" value="${e(cfg('plazo_dias', '5'))}"></div>
+      <div class="fg"><label>Tipo de días</label><select id="ins27CfgTipo">
+        <option value="habiles" ${cfg('plazo_tipo', 'habiles') === 'habiles' ? 'selected' : ''}>Hábiles (sin fines de semana ni feriados)</option>
+        <option value="corridos" ${cfg('plazo_tipo', 'habiles') === 'corridos' ? 'selected' : ''}>Corridos</option></select></div>
+    </div>
+    <div class="fg"><label>O fecha límite fija para todos (opcional; si se llena, reemplaza los días)</label>
+      <input id="ins27CfgFija" type="date" value="${e(cfg('plazo_fecha_fija', ''))}"></div>
+    <div class="ins27-sub">Los cupos ya ofrecidos mantienen su fecha; el nuevo plazo aplica a las próximas ofertas.</div>
+    <div class="ins27-sep">Furgones y capacidad <span style="font-weight:400;text-transform:none">(completar con Olga)</span></div>
+    <table class="ins27-tab" id="ins27CfgFur"><thead><tr><th>Furgón</th><th>Asientos</th>${SECTORES.map(s => `<th>${e(s)}</th>`).join('')}<th>Activo</th></tr></thead><tbody>
+      ${fs.map(f => filaFurgon(f, capCobrixa(f.nombre))).join('')}
+    </tbody></table>
+    <button class="btn btn-sm" style="margin-top:6px" onclick="INS27.agregarFurgon()">+ Agregar furgón</button>
+    <div class="ins27-sub" style="margin-top:6px">Asientos = cupos legales para alumnos. Marca los sectores que atiende cada furgón.</div>`;
+  document.getElementById('ins27CfgErr').style.display = 'none';
+  document.getElementById('movInsc27Cfg').classList.add('open');
+}
+function filaFurgon(f, ref){
+  return `<tr data-id="${e(f.id || '')}">
+    <td><input class="ins27-fn" value="${e(f.nombre || '')}" placeholder="Nombre / patente"></td>
+    <td><input class="ins27-fa" type="number" min="0" style="width:70px" value="${f.asientos == null ? '' : e(f.asientos)}" placeholder="?">
+      ${ref ? `<div class="ins27-sub">${e(ref)}</div>` : ''}</td>
+    ${SECTORES.map(s => `<td><input type="checkbox" class="ins27-fs" value="${e(s)}" ${(f.sectores || []).includes(s) ? 'checked' : ''}></td>`).join('')}
+    <td><input type="checkbox" class="ins27-fact" ${f.activo === false ? '' : 'checked'}></td></tr>`;
+}
+function agregarFurgon(){
+  document.querySelector('#ins27CfgFur tbody').insertAdjacentHTML('beforeend', filaFurgon({nombre:'', asientos:null, sectores:[], activo:true}, ''));
+}
+function cerrarConfigAsig(){ document.getElementById('movInsc27Cfg').classList.remove('open'); }
+async function guardarConfigAsig(){
+  const err = document.getElementById('ins27CfgErr');
+  const usuario = usuarioActual(), ahora = new Date().toISOString();
+  const filas = [...document.querySelectorAll('#ins27CfgFur tbody tr')].map((tr, k) => {
+    const r = {nombre:tr.querySelector('.ins27-fn').value.trim(),
+      asientos: tr.querySelector('.ins27-fa').value === '' ? null : Math.max(0, parseInt(tr.querySelector('.ins27-fa').value, 10) || 0),
+      sectores:[...tr.querySelectorAll('.ins27-fs:checked')].map(c => c.value),
+      activo:tr.querySelector('.ins27-fact').checked, orden:k, updated_at:ahora, updated_by:usuario};
+    if(tr.dataset.id) r.id = tr.dataset.id;
+    return r;
+  }).filter(r => r.nombre);
+  const cfgRows = [['plazo_dias', String(Math.max(1, parseInt(val('ins27CfgDias'), 10) || 5))], ['plazo_tipo', val('ins27CfgTipo')], ['plazo_fecha_fija', val('ins27CfgFija')]]
+    .map(([clave, valor]) => ({clave, valor, updated_at:ahora, updated_by:usuario}));
+  const nuevos = filas.filter(r => !r.id), existentes = filas.filter(r => r.id);
+  const res = await Promise.all([
+    existentes.length ? _sb.from('insc27_furgones').upsert(existentes).select() : {data:[]},
+    nuevos.length ? _sb.from('insc27_furgones').insert(nuevos).select() : {data:[]},
+    _sb.from('insc27_config').upsert(cfgRows)
+  ]);
+  const fallo = res.find(r => r.error);
+  if(fallo){ err.style.display = ''; err.textContent = 'No se guardó: ' + (fallo.error.message || 'error de conexión'); return; }
+  cfgRows.forEach(r => { ST.cfg[r.clave] = r.valor; });
+  const guardados = [].concat(res[0].data || [], res[1].data || []);
+  guardados.forEach(g => { const k = ST.furgones.findIndex(f => f.id === g.id); if(k >= 0) ST.furgones[k] = g; else ST.furgones.push(g); });
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027', `Configuró capacidad y plazo · ${textoPlazo()} · ${filas.length} furgones`); }catch(_){}
+  cerrarConfigAsig(); render();
+}
+
+// ═══ SIN RENOVAR: filtros, seguimiento WhatsApp, "No continúan" · POR CURSO ═══
+
+// ── No continúan (alumnos 2026 que se fueron; no se borran, quedan con su motivo) ──
+const MOTIVOS_NOCONT = {
+  cambio_colegio:'Cambio de colegio',
+  cambio_ciudad:'Cambio de ciudad o comuna',
+  disconformidad:'Disconformidad con el servicio',
+  precio:'Precio / situación económica',
+  traslado_familiar:'Lo traslada la familia u otro medio',
+  horario:'Horario o jornada no le acomoda',
+  deuda:'No se renueva por deuda',
+  otro:'Otro'
+};
+let _ncBase = null;
+const noContinuaDe = id => ST.noCont.find(x => x.alumno_2026_id === id && x.vigente !== false) || null;
+const noContinuan = () => ST.noCont.filter(x => x.vigente !== false);
+
+async function cargarNoContinuan(){
+  try{
+    const {data, error} = await _sb.from('insc27_no_continuan').select('*').order('created_at', {ascending:false});
+    if(error) throw error;
+    ST.noCont = data || []; ST.sinTablaNoCont = false;
+  }catch(err){
+    console.warn('[Inscripción 2027] no continúan sin tabla:', err && err.message);
+    ST.noCont = []; ST.sinTablaNoCont = true;
+  }
+}
+function pedirNoContinua(baseId){
+  const a = ST.base.find(x => x.id === baseId);
+  if(!a) return;
+  _ncBase = baseId;
+  document.getElementById('ins27NcBody').innerHTML = `
+    ${ST.sinTablaNoCont ? `<div class="ins27-warn">Falta correr el SQL de "No continúan" en Supabase: no se podrá guardar.</div>` : ''}
+    <div class="ins27-box"><b>${e(a.nombre)}</b><div class="ins27-sub">2026: ${e(a.curso)} · ${e(a.sector)} · ${e(servTxt(servicioBase(a)))}</div></div>
+    <div class="fg"><label>¿Por qué no continúa? *</label><select id="ins27NcMot">
+      <option value="">— Elegir —</option>
+      ${Object.entries(MOTIVOS_NOCONT).map(([k, t]) => `<option value="${k}">${e(t)}</option>`).join('')}</select></div>
+    <div class="fg"><label>Detalle</label><input id="ins27NcDet" placeholder="Ej: se cambió al Liceo X; se mudan a Talca"></div>
+    <div class="ins27-sub">Sale de "Sin renovar" y queda en la pestaña <b>No continúan</b> con su motivo. Se puede devolver.</div>`;
+  document.getElementById('ins27NcErr').style.display = 'none';
+  document.getElementById('movInsc27Nc').classList.add('open');
+}
+function cerrarNoContinua(){ document.getElementById('movInsc27Nc').classList.remove('open'); _ncBase = null; }
+async function guardarNoContinua(){
+  const a = ST.base.find(x => x.id === _ncBase);
+  const mot = val('ins27NcMot'), det = val('ins27NcDet');
+  const err = document.getElementById('ins27NcErr');
+  if(!a || !mot || (mot === 'otro' && !det)){
+    err.style.display = ''; err.textContent = mot === 'otro' ? 'Con motivo "Otro", describe el detalle.' : 'Elige el motivo.'; return;
+  }
+  const {data, error} = await _sb.from('insc27_no_continuan')
+    .insert({alumno_2026_id:a.id, motivo:mot, detalle:det || null, registrado_por:usuarioActual()}).select().single();
+  if(error || !data){
+    console.error('[Inscripción 2027] no continúa:', error);
+    err.style.display = '';
+    err.textContent = error && error.code === '23505' ? 'Ya estaba marcado como "No continúa". Presiona ↻ Actualizar.'
+      : 'No se guardó: ' + ((error && error.message) || 'error de conexión') + '. No se modificó nada.';
+    return;
+  }
+  ST.noCont.unshift(data);
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027',
+    `No continúa · ${a.nombre} · ${MOTIVOS_NOCONT[mot]}${det ? ' · ' + det : ''}`); }catch(_){}
+  cerrarNoContinua(); render();
+}
+async function cerrarRegistroNoCont(baseId, motivoCierre, confirmar){
+  const r = noContinuaDe(baseId);
+  if(!r) return true;
+  const a = ST.base.find(x => x.id === baseId);
+  if(confirmar && !confirm(`¿Devolver a ${a ? a.nombre : 'este alumno'} a "Sin renovar"?`)) return false;
+  const {data, error} = await _sb.from('insc27_no_continuan')
+    .update({vigente:false, cerrado_por:usuarioActual(), cerrado_en:new Date().toISOString(), cerrado_motivo:motivoCierre})
+    .eq('id', r.id).select().single();
+  if(error || !data){
+    console.error('[Inscripción 2027] cerrar no continúa:', error);
+    if(confirmar) alert('No se pudo devolver: ' + ((error && error.message) || 'error de conexión') + '. No se modificó nada.');
+    return false;
+  }
+  ST.noCont[ST.noCont.findIndex(x => x.id === r.id)] = data;
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027', `${motivoCierre} · ${a ? a.nombre : ''}`); }catch(_){}
+  return true;
+}
+async function devolverNoContinua(baseId){
+  if(await cerrarRegistroNoCont(baseId, 'Devuelto a Sin renovar', true)) render();
+}
+function noContinuanHtml(){
+  if(ST.sinTablaNoCont) return `<div class="card"><div class="card-body"><div class="ins27-warn">Falta correr el SQL de "No continúan" en Supabase.</div></div></div>`;
+  const rows = noContinuan();
+  if(!rows.length) return `<div class="card"><div class="card-body"><div class="ins27-hint">Nadie marcado. Desde "Sin renovar", usa ✕ cuando sepas que un alumno no sigue.</div></div></div>`;
+  const cuenta = {};
+  rows.forEach(r => { cuenta[r.motivo] = (cuenta[r.motivo] || 0) + 1; });
+  return `<div class="card"><div class="card-body" style="overflow:auto">
+    <div class="ins27-sub" style="margin-bottom:8px">Motivos: ${Object.entries(cuenta).sort((a, b) => b[1] - a[1])
+      .map(([k, n]) => `${e(MOTIVOS_NOCONT[k] || k)} <b>${n}</b>`).join(' · ')}</div>
+    <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Curso 2026</th><th>Sector</th><th>Motivo</th><th>Registrado</th><th></th></tr></thead><tbody>` +
+    rows.map(r => {
+      const a = ST.base.find(x => x.id === r.alumno_2026_id) || {};
+      return `<tr><td><b>${e(a.nombre || '')}</b></td><td>${e(a.curso || '')}</td><td>${e(a.sector || '')}</td>
+        <td>${e(MOTIVOS_NOCONT[r.motivo] || r.motivo)}${r.detalle ? `<div class="ins27-sub">${e(r.detalle)}</div>` : ''}</td>
+        <td class="ins27-sub">${e(r.registrado_por || '')} · ${e(fechaHora(r.created_at))}</td>
+        <td><button class="btn btn-sm" onclick="INS27.devolverNoContinua('${r.alumno_2026_id}')">↺ Devolver</button></td></tr>`;
+    }).join('') + `</tbody></table></div></div>`;
+}
+
+// ── Seguimiento por WhatsApp a quienes no se han inscrito ───────────
+let _msgBase = null;
+const enviosBase = id => ST.envios.filter(x => x.alumno_2026_id === id && !x.inscripcion_id);
+function objSeguimiento(a){
+  return {nombre:a.nombre, apoderado:a.apoderado || '', curso_2027:cursoSiguiente(a.curso), sector_2027:a.sector,
+    servicio:SERVICIOS[servicioBase(a)] ? servicioBase(a) : '', direccion:a.direccion_2026 || '', jornada_por_confirmar:true};
+}
+function abrirSeguimiento(baseId){
+  const a = ST.base.find(x => x.id === baseId);
+  if(!a) return;
+  _msgBase = baseId; _msgId = null;
+  const tels = telefonosWA([a.telefono, a.telefono_2026].filter(Boolean).join(' '));
+  const hist = enviosBase(baseId);
+  document.getElementById('ins27MsgTitulo').textContent = 'Seguimiento · ' + capNombre(a.nombre);
+  document.getElementById('ins27MsgBody').innerHTML = `
+    ${ST.sinTablasMsg ? `<div class="ins27-warn">Falta correr el SQL de mensajes en Supabase: puedes copiar y abrir WhatsApp, pero el envío no quedará registrado.</div>` : ''}
+    <div class="ins27-g2">
+      <div class="fg"><label>Plantilla</label><select id="ins27MsgPl" disabled><option value="seguimiento">${e(PLANTILLAS.seguimiento.nombre)}</option></select></div>
+      <div class="fg"><label>Enviar a</label>${tels.length
+        ? `<select id="ins27MsgTel">${tels.map(t => `<option value="${t}">+${e(t)}</option>`).join('')}</select>`
+        : `<input id="ins27MsgTel" placeholder="569XXXXXXXX">`}</div>
+    </div>
+    <div class="fg"><label>Mensaje <span class="ins27-sub">(editable antes de enviar)</span></label>
+      <textarea id="ins27MsgTxt" style="min-height:260px;font-size:12px">${e(construirMensaje(objSeguimiento(a), 'seguimiento'))}</textarea></div>
+    <div class="ins27-sub" style="margin:6px 0 4px;font-weight:700">Seguimientos enviados</div>
+    <div id="ins27MsgHist">${hist.length ? hist.map(h => `<div class="ins27-sub">✓ ${e(fechaHora(h.created_at))} · ${e(h.usuario || '')}${h.telefono ? ' · +' + e(h.telefono) : ''}</div>`).join('') : '<div class="ins27-sub">Sin seguimientos enviados.</div>'}</div>`;
+  document.getElementById('ins27MsgErr').style.display = 'none';
+  document.getElementById('movInsc27Msg').classList.add('open');
+}
+
+// ── Filtros compartidos (jornada / curso / sector) ─────────────────
+function selFiltro(grupo, campo, valor, opciones, etiqueta){
+  return `<select class="ins27-sel" onchange="INS27.setFiltro('${grupo}','${campo}',this.value)">
+    <option value="">${e(etiqueta)}</option>
+    ${opciones.map(([k, t]) => `<option value="${e(k)}" ${valor === k ? 'selected' : ''}>${e(t)}</option>`).join('')}</select>`;
+}
+const OPC_JOR = [['Mañana', 'Mañana (A)'], ['Tarde', 'Tarde (B)']];
+const OPC_SEC = () => SECTORES.map(s => [s, s]);
+
+function sinRenovarHtml(){
+  const f = ST.fSR;
+  let rows = sinRenovar().slice();
+  if(f.jor) rows = rows.filter(a => (a.jornada || jornadaDe(a.curso)) === f.jor);
+  if(f.curso) rows = rows.filter(a => a.curso === f.curso);
+  if(f.sector) rows = rows.filter(a => a.sector === f.sector);
+  if(f.seg === 'sin') rows = rows.filter(a => !enviosBase(a.id).length);
+  else if(f.seg === 'con') rows = rows.filter(a => enviosBase(a.id).length);
+  rows.sort((a, b) => String(a.sector).localeCompare(String(b.sector)) || norm(a.nombre).localeCompare(norm(b.nombre)));
+  const cursos = [...new Set(sinRenovar().map(a => a.curso))].sort((a, b) => CURSOS.indexOf(a) - CURSOS.indexOf(b));
+  const nEg = egresan().length, nNc = noContinuan().length;
+  const filtros = `<div class="ins27-acts" style="margin-bottom:8px">
+    ${selFiltro('fSR', 'jor', f.jor, OPC_JOR, 'Todas las jornadas')}
+    ${selFiltro('fSR', 'curso', f.curso, cursos.map(c => [c, c + ' (2026)']), 'Todos los cursos')}
+    ${selFiltro('fSR', 'sector', f.sector, OPC_SEC(), 'Todos los sectores')}
+    ${selFiltro('fSR', 'seg', f.seg, [['sin', 'Sin seguimiento enviado'], ['con', 'Con seguimiento enviado']], 'Seguimiento: todos')}
+    <span class="ins27-sub">${rows.length} alumno(s)</span></div>`;
+  const nota = `<div class="ins27-sub" style="margin-bottom:8px">Alumnos 2026 que aún no renuevan. 💬 envía un recordatorio por WhatsApp; ✕ los pasa a "No continúan" con su motivo.
+    ${nEg ? `No incluye ${nEg} de 8° que egresan.` : ''}${nNc ? ` No incluye ${nNc} que no continúan.` : ''}</div>`;
+  if(!sinRenovar().length) return `<div class="card"><div class="card-body">${nota}<div class="ins27-hint">Todos los antiguos ya renovaron.</div></div></div>`;
+  return `<div class="card"><div class="card-body" style="overflow:auto">${nota}${filtros}
+    <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Curso 26 → 27</th><th>Sector 2026</th><th>Servicio 2026</th><th>Contacto 2026</th><th>Seguimiento</th><th></th></tr></thead><tbody>` +
+    rows.map(a => {
+      const u = enviosBase(a.id)[0];
+      return `<tr>
+      <td><b>${e(a.nombre)}</b>${deudaHtml(a.id, true)}</td>
+      <td style="white-space:nowrap">${e(a.curso)} → ${e(cursoSiguiente(a.curso) || '—')}</td><td>${e(a.sector)}</td><td>${e(servTxt(servicioBase(a)))}</td>
+      <td class="ins27-sub">${e([a.apoderado, a.telefono || a.telefono_2026, a.direccion_2026].filter(Boolean).join(' · ') || 'sin datos')}</td>
+      <td style="white-space:nowrap"><button class="btn btn-sm" title="Seguimiento por WhatsApp" onclick="INS27.abrirSeguimiento('${a.id}')">💬</button>
+        <span class="ins27-sub">${u ? '✓ ' + e(fechaHora(u.created_at)) : '—'}</span></td>
+      <td style="white-space:nowrap"><button class="btn btn-p btn-sm" onclick="INS27.abrirAntiguo('${a.id}')">Renovar →</button>
+        <button class="btn btn-sm ins27-x" title="No continúa (se fue)" onclick="INS27.pedirNoContinua('${a.id}')">✕</button></td></tr>`;
+    }).join('') + `</tbody></table></div></div>`;
+}
+
+// ── Por curso y jornada (2027) ─────────────────────────────────────
+function porCursoHtml(){
+  const f = ST.fPC;
+  const vig = vigentes();
+  const cursos = CURSOS.filter(c => vig.some(i => i.curso_2027 === c) || sinRenovar().some(a => cursoSiguiente(a.curso) === c));
+  const resumen = cursos.filter(c => (!f.jor || jornadaDe(c) === f.jor) && (!f.curso || c === f.curso)).map(c => {
+    const del = vig.filter(i => i.curso_2027 === c && (!f.sector || i.sector_2027 === f.sector));
+    const pend = del.filter(jorPend).length;
+    const sr = sinRenovar().filter(a => cursoSiguiente(a.curso) === c && (!f.sector || a.sector === f.sector)).length;
+    return `<tr><td><b>${e(c)}</b></td><td>${e(jornadaDe(c))}</td>
+      <td>${del.filter(i => i.tipo === 'antiguo').length}</td><td>${del.filter(i => i.tipo !== 'antiguo').length}</td>
+      <td><b>${del.length}</b>${pend ? ` <span class="ins27-sub">(⏳${pend})</span>` : ''}</td>
+      <td>${sr ? `<a href="#" onclick="INS27.verSinRenovarCurso('${c}');return false">${sr}</a>` : '—'}</td></tr>`;
+  }).join('');
+  let rows = vig.slice();
+  if(f.jor) rows = rows.filter(i => (i.jornada_2027 || jornadaDe(i.curso_2027)) === f.jor);
+  if(f.curso) rows = rows.filter(i => i.curso_2027 === f.curso);
+  if(f.sector) rows = rows.filter(i => i.sector_2027 === f.sector);
+  rows.sort((a, b) => (CURSOS.indexOf(a.curso_2027) - CURSOS.indexOf(b.curso_2027)) || norm(a.nombre).localeCompare(norm(b.nombre)));
+  return `<div class="card"><div class="card-body" style="overflow:auto">
+    <div class="ins27-acts" style="margin-bottom:8px">
+      ${selFiltro('fPC', 'jor', f.jor, OPC_JOR, 'Todas las jornadas')}
+      ${selFiltro('fPC', 'curso', f.curso, cursos.map(c => [c, c + ' · ' + jornadaDe(c)]), 'Todos los cursos')}
+      ${selFiltro('fPC', 'sector', f.sector, OPC_SEC(), 'Todos los sectores')}
+      <span class="ins27-sub">Curso y jornada 2027 (⏳ = jornada aún por confirmar con el colegio)</span></div>
+    <table class="ins27-tab"><thead><tr><th>Curso 2027</th><th>Jornada</th><th>Antiguos</th><th>Nuevos y hermanos</th><th>Total inscritos</th><th>Aún sin renovar</th></tr></thead>
+      <tbody>${resumen || '<tr><td colspan="6" class="ins27-sub">Sin datos para este filtro.</td></tr>'}</tbody></table>
+  </div></div>
+  <div class="card"><div class="card-body" style="overflow:auto">
+    <div class="ins27-sub" style="margin-bottom:6px">${rows.length} inscrito(s) vigente(s) con este filtro</div>
+    <table class="ins27-tab"><thead><tr><th>Alumno</th><th>Curso 2027</th><th>Sector</th><th>Servicio</th><th>Estado</th><th></th></tr></thead><tbody>` +
+    rows.map(i => `<tr><td><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}</td>
+      <td style="white-space:nowrap">${e(i.curso_2027)} <span class="ins27-sub">${e(i.jornada_2027 || '')}</span>${badgeJor(i)}</td>
+      <td>${e(i.sector_2027 || 'Revisar')}</td><td>${e(servTxt(i.servicio))}</td><td>${e(ESTADOS[i.estado] || i.estado)}</td>
+      <td><button class="btn btn-sm" onclick="INS27.abrirEditar('${i.id}')">Editar</button></td></tr>`).join('') +
+    `</tbody></table></div></div>`;
+}
+function verSinRenovarCurso(curso27){
+  const a = sinRenovar().find(x => cursoSiguiente(x.curso) === curso27);
+  ST.fSR = {jor:'', curso: a ? a.curso : '', sector: ST.fPC.sector || '', seg:''};
+  ST.tab = 'sinrenovar'; render();
+}
+
 // ── Estilos propios (prefijo ins27-) ─────────────────────────────
 document.head.insertAdjacentHTML('beforeend', `<style>
 .ins27-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:10px}
@@ -8775,6 +9505,9 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .ins27-sep{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);margin:12px 0 6px}
 #ins27BtnAnulaOk:disabled{opacity:.4;cursor:not-allowed}
 .ins27-deuda{background:var(--rd-bg);color:#7F1D1D;border-radius:var(--rs);padding:.35rem .55rem;font-size:12px;margin-top:6px}
+.ins27-tier1{background:var(--gr-bg);color:var(--gr)} .ins27-tier2{background:var(--bl-bg);color:var(--bl)}
+.ins27-tier3{background:var(--rd-bg);color:var(--rd)} .ins27-tier4{background:var(--am-bg);color:var(--am)}
+.ins27-x{color:var(--rd);font-weight:700}
 .ins27-pend{background:var(--am-bg);color:#92400E}
 .ins27-chk{display:flex;align-items:center;gap:6px;font-size:12px;margin:-2px 0 10px;cursor:pointer}
 .ins27-chk input{width:16px;height:16px}
@@ -8822,6 +9555,50 @@ document.body.insertAdjacentHTML('beforeend', `
   </div>
 </div>
 </div>
+<div class="overlay" id="movInsc27Conf">
+<div class="modal" style="max-width:520px">
+  <h2>Confirmar cupo 2027</h2>
+  <div id="ins27ConfBody"></div>
+  <div id="ins27ConfErr" class="ins27-err" style="display:none"></div>
+  <div class="mact">
+    <button class="btn" onclick="INS27.cerrarConfirmar()">Cancelar</button>
+    <button class="btn btn-p" onclick="INS27.guardarConfirmar()">Confirmar cupo</button>
+  </div>
+</div>
+</div>
+<div class="overlay" id="movInsc27Acu">
+<div class="modal" style="max-width:520px">
+  <h2>Acuerdo de deuda 2026</h2>
+  <div id="ins27AcuBody"></div>
+  <div id="ins27AcuErr" class="ins27-err" style="display:none"></div>
+  <div class="mact">
+    <button class="btn" onclick="INS27.cerrarAcuerdo()">Cancelar</button>
+    <button class="btn btn-p" onclick="INS27.guardarAcuerdo()">Guardar</button>
+  </div>
+</div>
+</div>
+<div class="overlay" id="movInsc27Cfg">
+<div class="modal" style="max-width:720px;max-height:90vh;overflow:auto">
+  <h2>Capacidad y plazo · Asignación 2027</h2>
+  <div id="ins27CfgBody"></div>
+  <div id="ins27CfgErr" class="ins27-err" style="display:none"></div>
+  <div class="mact">
+    <button class="btn" onclick="INS27.cerrarConfigAsig()">Cancelar</button>
+    <button class="btn btn-p" onclick="INS27.guardarConfigAsig()">Guardar</button>
+  </div>
+</div>
+</div>
+<div class="overlay" id="movInsc27Nc">
+<div class="modal" style="max-width:480px">
+  <h2>No continúa en 2027</h2>
+  <div id="ins27NcBody"></div>
+  <div id="ins27NcErr" class="ins27-err" style="display:none"></div>
+  <div class="mact">
+    <button class="btn" onclick="INS27.cerrarNoContinua()">Cancelar</button>
+    <button class="btn btn-p" onclick="INS27.guardarNoContinua()">Guardar</button>
+  </div>
+</div>
+</div>
 <div class="overlay" id="movInsc27Pl">
 <div class="modal" style="max-width:680px;max-height:90vh;overflow:auto">
   <h2>Plantillas de mensajes · Inscripción 2027</h2>
@@ -8843,16 +9620,44 @@ window.INS27 = {
   pedirAnular, validarAnular, cerrarAnular, confirmarAnular, restaurar,
   abrirMensaje, cambiarPlantilla, cerrarMensaje, copiarMensaje, abrirWhatsApp, marcarEnviado,
   abrirPlantillas, restablecerPlantilla, cerrarPlantillas, guardarPlantillas,
+  asignarFurgon, ofrecer, ofrecerAsignados, liberar, sugerirAsig, aplicarSugerencia,
+  abrirConfirmar, cerrarConfirmar, guardarConfirmar, abrirAcuerdo, cerrarAcuerdo, guardarAcuerdo,
+  abrirConfigAsig, cerrarConfigAsig, guardarConfigAsig, agregarFurgon,
+  setAsigFiltro(v){ ST.fAsig = v; render(); },
+  pedirNoContinua, cerrarNoContinua, guardarNoContinua, devolverNoContinua, abrirSeguimiento, verSinRenovarCurso,
+  setFiltro(g, c, v){ ST[g][c] = v; render(); },
   setTab(t){ ST.tab = t; render(); },
   setSector(s){ ST.fSector = s; render(); },
   setEstadoFiltro(s){ ST.fEstado = s; render(); },
   // solo para pruebas / diagnóstico
-  _t: {norm, apellidos, cursoSiguiente, rutValido, rutFormato, telValido, motivoProbable, telefonosWA, construirMensaje, deuda2026, ST}
+  _t: {norm, apellidos, cursoSiguiente, rutValido, rutFormato, telValido, motivoProbable, telefonosWA, construirMensaje, deuda2026,
+       tramosDe, calcVence, tierDe, deudaFamilia, ocupacion, ST}
 };
 
 })();
 </script>
 
+
+<script>
+/* Menú: grupo "Análisis" desplegable. Recuerda si quedó abierto y se abre solo al entrar a una de sus pestañas. */
+(function(){
+  const grp = document.getElementById('nav-analisis'), tog = document.getElementById('nav-analisis-tog');
+  if(!grp || !tog) return;
+  const KEY = 'cobrixa_nav_analisis';
+  function set(open, guardar){
+    grp.style.display = open ? '' : 'none';
+    tog.querySelector('.nav-flecha').textContent = open ? '▾' : '▸';
+    tog.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if(guardar){ try{ localStorage.setItem(KEY, open ? '1' : '0'); }catch(_){} }
+  }
+  window.toggleNavAnalisis = function(){ set(grp.style.display === 'none', true); };
+  let abierto = false; try{ abierto = localStorage.getItem(KEY) === '1'; }catch(_){}
+  set(abierto || !!grp.querySelector('.nav-btn.active'), false);
+  const _goTo = window.goTo;
+  window.goTo = function(v, btn){ _goTo(v, btn); if(btn && grp.contains(btn)) set(true, false); };
+  document.head.insertAdjacentHTML('beforeend', '<style>#nav-analisis .nav-btn{padding-left:2.1rem;font-size:.95em}#nav-analisis-tog{display:flex;align-items:center}</style>');
+})();
+</script>
 
 </body>
 </html>
