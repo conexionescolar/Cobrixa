@@ -7493,7 +7493,7 @@ const ST = {
   q:'', tab:'inscritos', fSector:'', fEstado:'', fServ:'', fMsg:'',
   anuladas:[], envios:[], plantillas:{}, sinTablasMsg:false,
   furgones:[], cfg:{}, sinTablasAsig:false, fAsig:'',
-  noCont:[], sinTablaNoCont:false, fSR:{jor:'', curso:'', sector:'', seg:''}, fPC:{jor:'', curso:'', sector:''},
+  noCont:[], sinTablaNoCont:false, fSR:{jor:'', curso:'', sector:'', seg:''}, fPC:{jor:'', curso:'', sector:''}, fA:{sec:'', jor:'', cur:''},
   ctx:null
 };
 
@@ -8956,12 +8956,18 @@ function asignacionHtml(){
           ['conf', 'Confirmados'], ['esp', 'En espera'], ['deuda', 'Con deuda sin acuerdo']]
           .map(([k, t]) => `<option value="${k}" ${ST.fAsig === k ? 'selected' : ''}>${e(t)}</option>`).join('')}
       </select>
+      ${selFiltro('fA', 'sec', ST.fA.sec, OPC_SEC().concat([['_rev', 'Revisar (sin sector)']]), 'Todos los sectores')}
+      ${selFiltro('fA', 'jor', ST.fA.jor, OPC_JOR, 'Todas las jornadas')}
+      ${selFiltro('fA', 'cur', ST.fA.cur, CURSOS.filter(c => ST.insc.some(i => i.curso_2027 === c)).map(c => [c, c]), 'Todos los cursos')}
       <span class="ins27-sub">Orden: antiguo al día → hermano → con deuda sin acuerdo → nuevo; luego hora de llegada.</span></div>
-    <table class="ins27-tab"><thead><tr><th>#</th><th>Alumno</th><th>Prioridad</th><th>Deuda familiar</th><th>Sector · servicio</th><th>Curso</th><th>Furgón</th><th>Cupo</th><th></th></tr></thead><tbody>`;
+    <table class="ins27-tab"><thead><tr><th>#</th><th>Alumno</th><th>Prioridad</th><th>Deuda familiar</th><th>Sector · servicio</th><th>Dirección</th><th>Curso</th><th>Furgón</th><th>Cupo</th><th></th></tr></thead><tbody>`;
   let n = 0;
   rk.forEach(({i, tier}) => {
     n++;
     if(!pasaFiltroAsig(i, tier)) return;
+    if(ST.fA.sec === '_rev' ? !!i.sector_2027 : (ST.fA.sec && i.sector_2027 !== ST.fA.sec)) return;
+    if(ST.fA.jor && (i.jornada_2027 || jornadaDe(i.curso_2027)) !== ST.fA.jor) return;
+    if(ST.fA.cur && i.curso_2027 !== ST.fA.cur) return;
     const df = deudaFamilia(i);
     h += `<tr class="${i.estado === 'en_espera' ? 'ins27-off' : ''}">
       <td>${n}</td>
@@ -8970,7 +8976,9 @@ function asignacionHtml(){
       <td>${df.total ? `<span class="badge" style="background:var(--rd-bg);color:var(--rd)" title="${e(df.det.join(' · '))}">${e(plata(df.total))}</span>` : '<span class="ins27-sub">Al día</span>'}
         ${i.deuda_acuerdo ? `<div class="ins27-sub" title="${e(i.deuda_acuerdo_detalle || '')}">✓ ${e(ACUERDOS[i.deuda_acuerdo] || '')}</div>` : ''}
         ${df.total || i.deuda_acuerdo ? `<button class="btn btn-sm" onclick="INS27.abrirAcuerdo('${i.id}')">Acuerdo</button>` : ''}</td>
-      <td>${e(i.sector_2027 || 'Revisar')}<div class="ins27-sub">${e(servTxt(i.servicio))}</div></td>
+      <td>${selSector(i)}<div class="ins27-sub">${e(servTxt(i.servicio))}</div></td>
+      <td class="ins27-dir">${i.direccion ? e(i.direccion) : '<span class="ins27-sub">sin dirección</span>'}
+        <button class="btn btn-sm" title="Editar ficha (dirección, contacto)" onclick="INS27.abrirEditar('${i.id}')">✎</button></td>
       <td style="white-space:nowrap">${e(i.curso_2027)}${jorPend(i) ? ' ⏳' : ''}</td>
       <td>${selFurgon(i)}</td>
       <td style="white-space:nowrap">${celdaCupo(i)}</td>
@@ -9034,6 +9042,39 @@ async function actualizarInsc(id, upd, histTxt){
   try{ if(histTxt && typeof _addHistorial === 'function') _addHistorial('Inscripción 2027', histTxt); }catch(_){}
   return data;
 }
+// Sector editable desde Asignación (reasignar por conveniencia según la dirección)
+function selSector(i){
+  if(i.estado === 'confirmado') return `<span title="Confirmado: libera el cupo para cambiar el sector">${e(i.sector_2027 || 'Revisar')}</span>`;
+  return `<select class="ins27-sel" onchange="INS27.cambiarSector('${i.id}', this.value)">
+    <option value="">Revisar</option>
+    ${SECTORES.map(s => `<option ${i.sector_2027 === s ? 'selected' : ''}>${e(s)}</option>`).join('')}</select>`;
+}
+async function cambiarSector(id, sector){
+  const i = ST.insc.find(x => x.id === id);
+  if(!i || (i.sector_2027 || '') === sector) return;
+  const f = furgonDe(i.furgon_id);
+  const quitaFurgon = !!(f && sector && !(f.sectores || []).includes(sector));
+  if(!confirm(`¿Cambiar el sector de ${i.nombre} de ${i.sector_2027 || 'Revisar'} a ${sector || 'Revisar'}?` +
+    (quitaFurgon ? `\n\n${f.nombre} no atiende ${sector}: se le quitará el furgón${i.estado === 'ofrecido' ? ' (la oferta se mantiene; revisa el furgón)' : ''}.` : ''))){ render(); return; }
+  const upd = {sector_2027: sector || null};
+  if(quitaFurgon) upd.furgon_id = null;
+  // Antiguo: recalcula si hay cambio respecto de 2026 (la base exige motivo cuando lo hay)
+  if(i.tipo === 'antiguo' && i.curso_2026){
+    const base = ST.base.find(a => a.id === i.alumno_2026_id) || null;
+    const hubo = (i.curso_2027 !== cursoSiguiente(i.curso_2026)) || (!!sector && sector !== i.sector_2026) ||
+      !!(base && base.direccion_2026 && i.direccion && norm(i.direccion) !== norm(base.direccion_2026));
+    upd.hubo_cambio = hubo;
+    if(hubo){
+      upd.motivo_cambio = i.motivo_cambio || 'otro';
+      upd.detalle_cambio = (sector && sector !== i.sector_2026 && !(i.detalle_cambio || '').includes('Sector reasignado'))
+        ? [i.detalle_cambio, `Sector reasignado por conveniencia (${i.sector_2026} → ${sector})`].filter(Boolean).join(' · ')
+        : (i.detalle_cambio || (i.motivo_cambio ? null : 'Sector reasignado por conveniencia'));
+    }else{ upd.motivo_cambio = null; upd.detalle_cambio = null; }
+  }
+  await actualizarInsc(id, upd, `Sector · ${i.nombre} · ${i.sector_2027 || 'Revisar'} → ${sector || 'Revisar'}${quitaFurgon ? ' · sin furgón' : ''}`);
+  render();
+}
+
 async function asignarFurgon(id, furgonId){
   const i = ST.insc.find(x => x.id === id);
   if(!i) return;
@@ -9507,6 +9548,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .ins27-deuda{background:var(--rd-bg);color:#7F1D1D;border-radius:var(--rs);padding:.35rem .55rem;font-size:12px;margin-top:6px}
 .ins27-tier1{background:var(--gr-bg);color:var(--gr)} .ins27-tier2{background:var(--bl-bg);color:var(--bl)}
 .ins27-tier3{background:var(--rd-bg);color:var(--rd)} .ins27-tier4{background:var(--am-bg);color:var(--am)}
+.ins27-dir{max-width:220px;font-size:11.5px}
 .ins27-x{color:var(--rd);font-weight:700}
 .ins27-pend{background:var(--am-bg);color:#92400E}
 .ins27-chk{display:flex;align-items:center;gap:6px;font-size:12px;margin:-2px 0 10px;cursor:pointer}
@@ -9623,7 +9665,7 @@ window.INS27 = {
   asignarFurgon, ofrecer, ofrecerAsignados, liberar, sugerirAsig, aplicarSugerencia,
   abrirConfirmar, cerrarConfirmar, guardarConfirmar, abrirAcuerdo, cerrarAcuerdo, guardarAcuerdo,
   abrirConfigAsig, cerrarConfigAsig, guardarConfigAsig, agregarFurgon,
-  setAsigFiltro(v){ ST.fAsig = v; render(); },
+  setAsigFiltro(v){ ST.fAsig = v; render(); }, cambiarSector,
   pedirNoContinua, cerrarNoContinua, guardarNoContinua, devolverNoContinua, abrirSeguimiento, verSinRenovarCurso,
   setFiltro(g, c, v){ ST[g][c] = v; render(); },
   setTab(t){ ST.tab = t; render(); },
