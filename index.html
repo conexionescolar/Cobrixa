@@ -7499,7 +7499,7 @@ const ST = {
   base:[], insc:[],
   q:'', tab:'inscritos', fSector:'', fEstado:'', fServ:'', fMsg:'',
   anuladas:[], envios:[], plantillas:{}, sinTablasMsg:false,
-  furgones:[], cfg:{}, sinTablasAsig:false, fAsig:'',
+  furgones:[], cfg:{}, sinTablasAsig:false, fAsig:'res', guia:false, fInd:'', fMas:'',
   noCont:[], sinTablaNoCont:false, fSR:{jor:'', curso:'', sector:'', seg:''}, fPC:{jor:'', curso:'', sector:''}, fA:{sec:'', jor:'', cur:''}, asigVista:'asignar', fAF:'', fVen:'', fVenF:'',
   ctx:null
 };
@@ -7699,6 +7699,26 @@ function render(){
   const nDes    = ST.insc.filter(i => i.estado === 'desiste').length;
   const nJor    = porConfirmar().length;
 
+  const tabs = `<div class="sub-tabs" style="margin-top:4px">
+    ${tabBtn('inscritos', `Inscritos (${ST.insc.length})`)}
+    ${tabBtn('sinrenovar', `Sin renovar (${sinRenovar().length})`)}
+    ${tabBtn('porcurso', 'Por curso')}
+    ${tabBtn('nocont', `No continúan (${noContinuan().length})`)}
+    ${tabBtn('revisar', `Revisar sector (${nRev})`)}
+    ${tabBtn('jornada', `Jornada por confirmar (${nJor})`)}
+    ${tabBtn('asignacion', '🚐 Asignación')}
+    ${tabBtn('anuladas', `Anuladas (${ST.anuladas.length})`)}
+  </div>`;
+  if(ST.tab === 'asignacion'){
+    el.innerHTML = `<div class="ins27-top"><input class="sinput ins27-q" id="ins27Q" autocomplete="off" placeholder="Buscar alumno…" aria-label="Buscar alumno" value="${e(ST.q)}" oninput="INS27.buscar(this.value)">
+        <button class="btn btn-p" onclick="INS27.abrirNuevo()">+ Inscribir</button>
+        <details class="ins27-mas"><summary class="btn">Más ▾</summary><div>
+          <button onclick="INS27.recargar()">Actualizar</button><button onclick="INS27.abrirPlantillas()">Plantillas de mensajes</button>
+          <button onclick="INS27.exportar('xlsx')">Respaldo Excel</button><button onclick="INS27.exportar('csv')">Exportar CSV</button></div></details></div>
+      <div id="ins27Res" class="ins27-topres">${ST.q ? resultadosHtml() : ''}</div>${tabs}<div class="ins27-asig">${asignacionHtml()}</div>`;
+    return;
+  }
+
   let h = `
   <div class="ins27-kpis">
     ${kpi('Antiguos renovados', `${nRenov} <small>/ ${nRenovables}</small>`, `${sinRenovar().length} sin renovar`)}
@@ -7730,18 +7750,9 @@ function render(){
 
   ${resumenSectoresHtml()}
 
-  <div class="sub-tabs" style="margin-top:4px">
-    ${tabBtn('inscritos', `Inscritos (${ST.insc.length})`)}
-    ${tabBtn('sinrenovar', `Sin renovar (${sinRenovar().length})`)}
-    ${tabBtn('porcurso', 'Por curso')}
-    ${tabBtn('nocont', `No continúan (${noContinuan().length})`)}
-    ${tabBtn('revisar', `Revisar sector (${nRev})`)}
-    ${tabBtn('jornada', `Jornada por confirmar (${nJor})`)}
-    ${tabBtn('asignacion', '🚐 Asignación')}
-    ${tabBtn('anuladas', `Anuladas (${ST.anuladas.length})`)}
-  </div>
+  ${tabs}
   ${ST.tab === 'sinrenovar' ? sinRenovarHtml() : ST.tab === 'porcurso' ? porCursoHtml() : ST.tab === 'nocont' ? noContinuanHtml() : ST.tab === 'revisar' ? listaHtml(revisarSector(), true)
-    : ST.tab === 'jornada' ? jornadaHtml() : ST.tab === 'anuladas' ? anuladasHtml() : ST.tab === 'asignacion' ? asignacionHtml() : listaHtml(ST.insc, false)}
+    : ST.tab === 'jornada' ? jornadaHtml() : ST.tab === 'anuladas' ? anuladasHtml() : listaHtml(ST.insc, false)}
   `;
   el.innerHTML = h;
 }
@@ -8826,13 +8837,13 @@ async function cargarMensajes(){
 // v4 y v5 son un mismo recorrido: el furgón deja alumnos de la mañana y va recogiendo prebásica de la tarde.
 const VENTANAS = [
   {k:'v1', n:1, t:'Básica mañana',        h:'07:00–08:00', s:'ida'},
-  {k:'v2', n:2, t:'Prebásica mañana',     h:'08:00–09:00', s:'ida', nota:'Solo prebásica'},
+  {k:'v2', n:2, t:'Prebásica mañana',     h:'08:00–09:00', s:'ida'},
   {k:'v3', n:3, t:'Básica tarde',         h:'12:00–13:00', s:'ida'},
-  {k:'v4', n:4, t:'Jornada mañana',       h:'13:00–14:00', s:'reg', nota:'Básica y prebásica', mixta:true},
-  {k:'v5', n:5, t:'Prebásica tarde',      h:'13:00–14:00', s:'ida', nota:'Solo prebásica · ingreso 13:40'},
-  {k:'v6', n:6, t:'Jornada tarde',        h:'18:00–19:00', s:'reg', nota:'Básica y prebásica', mixta:true}
+  {k:'v4', n:4, t:'Básica y prebásica mañana', h:'13:00–14:00', s:'reg', mixta:true},
+  {k:'v5', n:5, t:'Solo prebásica tarde', h:'13:00–14:00', s:'ida', nota:'ingreso 13:40'},
+  {k:'v6', n:6, t:'Básica y prebásica tarde', h:'18:00–19:00', s:'reg', mixta:true}
 ];
-const SENTIDO = {ida:'Ida al colegio', reg:'Regreso a casa'};
+const SENTIDO = {ida:'Entrada', reg:'Salida'};
 const ventTxt = k => { const v = VENTANAS.find(x => x.k === k); return `${v.n}. ${v.t} · ${SENTIDO[v.s].toLowerCase()}`; };
 const esPre = i => /^(PK|K)[AB]$/.test(String(i.curso_2027 || ''));
 const ESTADOS_OCUPAN = new Set(['inscrito', 'ofrecido', 'confirmado']);   // con furgón asignado
@@ -8881,6 +8892,65 @@ function estadoVent(f, o, k){
   }
   return {est:'ok', n, cap, libres:cap - n};
 }
+// ── Recorrido 13:00–14:00 validado por una persona ──
+// Vale solo para los alumnos, direcciones y asientos con que se validó. Quitar alumnos no la anula; agregar o cambiar dirección, sí.
+const firma45 = i => [tramosDe(i).find(k => k === 'v4' || k === 'v5') || '', norm(i.direccion || ''), i.sector_2027 || ''].join('|');
+const alumnos45 = (fid, sinId) => ST.insc.filter(i => i.furgon_id === fid && i.id !== sinId && ESTADOS_OCUPAN.has(i.estado) && tramosDe(i).some(k => k === 'v4' || k === 'v5'));
+function validacion45(fid){ try{ return JSON.parse(cfg('val45_' + fid, '') || 'null'); }catch(_){ return null; } }
+function valida45(f, extra){
+  const v = f && validacion45(f.id);
+  if(!v || !v.alumnos || Number(f.asientos) < Number(v.asientos)) return null;
+  const l = alumnos45(f.id, extra && extra.id).concat(extra ? [extra] : []);
+  return l.length && l.every(i => v.alumnos[i.id] === firma45(i)) ? v : null;
+}
+// Estado para mostrar en la tabla
+function estadoTabla(f, occ, k){
+  const r = estadoVent(f, occ[f.id], k);
+  if(r.est === 'validar' && valida45(f)) r.est = 'validado';
+  return r;
+}
+function abrirValidar(fid){
+  const f = furgonDe(fid); if(!f) return;
+  const o = ocupacion()[fid], baja = o.v4 + o.v5 - Number(f.asientos);
+  _val = fid;
+  document.getElementById('ins27ValBody').innerHTML = `
+    <div class="ins27-sub" style="font-size:14px">${e(f.nombre)} · 13:00 a 14:00 · ${e(f.asientos)} asientos</div>
+    <div class="ins27-v3"><div><b>${o.v4}</b>regresan a casa</div><div><b>${o.v5}</b>de prebásica suben</div>
+      <div class="ins27-e-val"><b>${baja}</b>${baja === 1 ? 'debe' : 'deben'} bajar antes de que suba el último</div></div>
+    <label class="ins27-chk"><input type="checkbox" id="ins27Val1"> Nunca van más de ${e(f.asientos)} alumnos a bordo</label>
+    <label class="ins27-chk"><input type="checkbox" id="ins27Val2"> La prebásica llega antes de las 13:40</label>
+    <div class="fg" style="margin-top:12px"><label>Nota (opcional)</label><input id="ins27ValNota" maxlength="200" placeholder="Ej: baja primero Villa Los Aromos y luego recoge"></div>
+    <div class="ins27-sub">Si se agrega un alumno o cambia una dirección, vuelve a "Por validar".</div>`;
+  document.getElementById('ins27ValErr').style.display = 'none';
+  document.getElementById('movInsc27Val').classList.add('open');
+}
+let _val = null;
+function cerrarValidar(){ document.getElementById('movInsc27Val').classList.remove('open'); _val = null; }
+async function guardarConfigClave(clave, valor, hist){
+  const {error} = await _sb.from('insc27_config').upsert([{clave, valor, updated_at:new Date().toISOString(), updated_by:usuarioActual()}]);
+  if(error) return error.message || 'error de conexión';
+  ST.cfg[clave] = valor;
+  try{ if(typeof _addHistorial === 'function') _addHistorial('Inscripción 2027', hist); }catch(_){}
+  return '';
+}
+async function guardarValidar(){
+  const f = furgonDe(_val), err = document.getElementById('ins27ValErr');
+  if(!f) return;
+  const fail = m => { err.style.display = ''; err.textContent = m; };
+  if(!document.getElementById('ins27Val1').checked || !document.getElementById('ins27Val2').checked) return fail('Para validar, confirma los dos puntos.');
+  const alumnos = {}; alumnos45(f.id).forEach(i => { alumnos[i.id] = firma45(i); });
+  const v = {asientos:Number(f.asientos), alumnos, nota:String(val('ins27ValNota') || '').trim(), por:usuarioActual(), en:new Date().toISOString()};
+  const m = await guardarConfigClave('val45_' + f.id, JSON.stringify(v), `Recorrido 13:00–14:00 validado · ${f.nombre}${v.nota ? ' · ' + v.nota : ''}`);
+  if(m) return fail('No se guardó: ' + m);
+  cerrarValidar(); render();
+}
+async function quitarValidacion(fid){
+  const f = furgonDe(fid);
+  if(!f || !confirm(`¿Quitar la validación del recorrido de ${f.nombre}?`)) return;
+  const m = await guardarConfigClave('val45_' + fid, '', `Validación de recorrido quitada · ${f.nombre}`);
+  if(m) alert('No se guardó: ' + m);
+  render();
+}
 // Detalle por ventana si el alumno se suma a este furgón (occ no debe incluirlo)
 function pruebaCupo(f, occ, i){
   return tramosDe(i).map(k => {
@@ -8888,6 +8958,8 @@ function pruebaCupo(f, occ, i){
     if(!fk) return {k, f:null, est:'validar'};
     const o = Object.assign({}, occ[fid]); o[k]++;
     const r = estadoVent(fk, o, k);
+    // Alumno ya incluido en un recorrido validado: cuenta como cupo seguro
+    if(r.est === 'validar' && k !== 'v2' && o.v4 + o.v5 <= alumnos45(fk.id, i.id).length + 1 && valida45(fk, i)) r.est = 'ok';
     return {k, f:fk, est:(r.est === 'sincap' && k === 'v2') ? 'validar' : r.est};
   });
 }
@@ -9003,46 +9075,40 @@ function asignacionHtml(){
   const occ = ocupacion();
   const fs = furgonesActivos();
   const sinCap = fs.filter(f => !(Number(f.asientos) > 0));
-  const nOfre = ST.insc.filter(i => i.estado === 'ofrecido').length;
-  const nVenc = ST.insc.filter(ofertaVencida).length;
-  const nConf = ST.insc.filter(i => i.estado === 'confirmado').length;
-  const nSinF = ST.insc.filter(i => i.estado === 'inscrito' && !i.furgon_id).length;
   const nAsig = ST.insc.filter(i => i.estado === 'inscrito' && i.furgon_id).length;
   const cnt = t => ST.insc.filter(i => tipoEsp(i) === t).length;
   const fSel = ST.fAF ? furgonDe(ST.fAF) : null;
 
-  let h = `<div class="card"><div class="card-head"><span>Asignación de cupos 2027</span>
+  const nRes = ST.insc.filter(porResolver).length;
+  const nJ = ocupan(i => i.furgon_id && jorPend(i)).length;
+  const gb = (g, t) => `<button class="stab ${!!ST.guia === g ? 'active' : ''}" onclick="INS27.verGuia(${g})">${t}</button>`;
+  let h = `<div class="card"><div class="card-body"><div class="ins27-cab"><div class="sub-tabs">${gb(false, 'Cupos por furgón')}${gb(true, '¿Cómo leer esta tabla?')}</div>
     <span class="ins27-acts">
+      <span class="ins27-sub">Plazo: ${e(textoPlazo().replace('fecha fija: ', ''))}</span>
       <button class="btn btn-sm" onclick="INS27.abrirConfigAsig()">⚙ Capacidad y plazo</button>
       <button class="btn btn-sm" onclick="INS27.sugerirAsig()">✨ Sugerir asignación</button>
-      <button class="btn btn-p btn-sm" onclick="INS27.ofrecerAsignados()" ${nAsig ? '' : 'disabled'}>Ofrecer cupo a asignados (${nAsig})</button>
-    </span></div><div class="card-body">
-    <div class="ins27-sub">Plazo para confirmar: <b>${e(textoPlazo())}</b> · Sin furgón: <b>${nSinF}</b> · Asignados sin ofrecer: <b>${nAsig}</b> ·
-      Ofrecidos: <b>${nOfre}</b>${nVenc ? ` (<span style="color:var(--rd)">${nVenc} vencidos</span>)` : ''} · Confirmados: <b>${nConf}</b></div>
+    </span></div>
     ${sinCap.length || !fs.length ? `<div class="ins27-warn" style="margin-top:8px">Capacidad por completar con Olga: ${fs.length
       ? e(sinCap.map(f => f.nombre).join(', ')) + ' sin asientos definidos.' : 'no hay furgones configurados.'}
       Usa <b>⚙ Capacidad y plazo</b>. Mientras tanto se puede asignar a mano, sin control de cupos.</div>` : ''}
     <div id="ins27Sug2"></div>
-    ${tableroVentanas(fs, occ)}
-    ${ST.fVen ? panelVentana(ST.fVen) : ''}
+    ${ST.guia ? guiaHtml(fs) : barraAsig(fs, occ) + tableroVentanas(fs, occ) + (nJ ? `<div class="ins27-nota">⏳ ${nJ} ${nJ === 1 ? 'alumno tiene' : 'alumnos tienen'} la jornada por confirmar y ${nJ === 1 ? 'puede' : 'pueden'} cambiar de horario.</div>` : '') + (ST.fVen && ventVisible(ST.fVen) ? panelVentana(ST.fVen) : '')}
   </div></div>`;
 
-  // Subvistas + filtros comunes
-  const vb = (id, txt, n) => `<button class="stab ${ST.asigVista === id ? 'active' : ''}" onclick="INS27.setAsigVista('${id}')">${e(txt)}${n != null ? ` <span class="ins27-cnt">${n}</span>` : ''}</button>`;
+  // Lista: abre en lo pendiente; "Todos" muestra el resto
+  const enLista = ST.asigVista === 'asignar', act = enLista ? (ST.fAsig === 'res' ? 'asignar' : 'todos') : ST.asigVista;
+  const vb = (id, txt, n) => `<button class="stab ${act === id ? 'active' : ''}" onclick="INS27.setAsigVista('${id}')">${e(txt)}${n != null ? ` <span class="ins27-cnt">${n}</span>` : ''}</button>`;
+  const filA = [ST.fA.sec === '_rev' ? 'Sin sector' : ST.fA.sec, ST.fA.jor, ST.fA.cur].filter(Boolean).join(' · ');
   h += `<div class="card"><div class="card-body" style="overflow:auto">
-    <div class="sub-tabs" style="margin-bottom:8px">${vb('asignar', 'Asignar')}${vb('espera', '⏸️ Lista de espera', cnt('espera'))}${vb('observacion', '🔎 En observación', cnt('observacion'))}${vb('no_viable', '⛔ No viables', cnt('no_viable'))}</div>
-    <div class="ins27-acts" style="margin-bottom:8px">
-      ${ST.asigVista === 'asignar' ? `<select class="ins27-sel" onchange="INS27.setAsigFiltro(this.value)">
-        ${[['', 'Todos (sin espera ni desistidos)'], ['sinf', 'Sin furgón'], ['asig', 'Asignados sin ofrecer'], ['ofre', 'Cupo ofrecido'], ['venc', 'Oferta vencida'],
+    <div class="ins27-cab"><div class="sub-tabs">${vb('asignar', 'Por resolver', nRes)}${vb('espera', 'En espera', cnt('espera'))}${vb('observacion', 'En observación', cnt('observacion'))}${vb('no_viable', 'No viables', cnt('no_viable'))}${vb('todos', 'Todos')}</div>
+      <span class="ins27-acts">${act === 'todos' ? `<select class="ins27-sel" aria-label="Estado" onchange="INS27.setAsigFiltro(this.value)">
+        ${[['', 'Todos los estados'], ['sinf', 'Sin furgón'], ['asig', 'Asignados sin ofrecer'], ['ofre', 'Cupo ofrecido'], ['venc', 'Oferta vencida'],
           ['conf', 'Confirmados'], ['esp', 'En espera (todos)'], ['deuda', 'Con deuda sin acuerdo']]
           .map(([k, t]) => `<option value="${k}" ${ST.fAsig === k ? 'selected' : ''}>${e(t)}</option>`).join('')}
       </select>` : ''}
-      ${selFiltro('fA', 'sec', ST.fA.sec, OPC_SEC().concat([['_rev', 'Revisar (sin sector)']]), 'Todos los sectores')}
-      ${selFiltro('fA', 'jor', ST.fA.jor, OPC_JOR, 'Todas las jornadas')}
-      ${selFiltro('fA', 'cur', ST.fA.cur, CURSOS.filter(c => ST.insc.some(i => i.curso_2027 === c)).map(c => [c, c]), 'Todos los cursos')}
-      ${fSel ? `<span class="badge ins27-fchip">🚐 ${e(fSel.nombre)} <a href="#" onclick="INS27.setAsigFurgon('');return false" title="Quitar filtro">✕</a></span>` : ''}
-      ${ST.fAF === '_sin' ? `<span class="badge ins27-fchip">Espera sin furgón definido <a href="#" onclick="INS27.setAsigFurgon('');return false">✕</a></span>` : ''}
-    </div>`;
+      ${nAsig ? `<button class="btn btn-p btn-sm" onclick="INS27.ofrecerAsignados()">Ofrecer ${nAsig} cupo${nAsig === 1 ? '' : 's'}</button>` : ''}</span></div>
+    ${filA ? `<div style="margin-bottom:8px"><span class="badge ins27-fchip">Lista filtrada: ${e(filA)} <a href="#" onclick="INS27.limpiarFiltros();return false" title="Quitar filtros">✕</a></span></div>` : ''}
+    ${fSel ? `<div style="margin-bottom:8px"><span class="badge ins27-fchip">Solo ${e(fSel.nombre)} <a href="#" onclick="INS27.setAsigFurgon('');return false" title="Quitar filtro">✕</a></span></div>` : ''}`;
   if(ST.asigVista === 'espera') h += vistaEspera(occ);
   else if(ST.asigVista === 'observacion') h += vistaObservacion(occ);
   else if(ST.asigVista === 'no_viable') h += vistaNoViables();
@@ -9062,82 +9128,170 @@ function alumnosVent(k, fid){
   return ocupan(i => tramosDe(i).includes(k) && (fid === undefined || furgonEn(i, k) === fid));
 }
 function txtEstado(r){
-  if(r.est === 'sincap') return '<span class="ins27-sub">asientos sin definir</span>';
-  if(r.est === 'validar') return '<span class="ins27-e-val">capacidad por validar</span>';
-  if(r.est === 'no') return `<span class="ins27-e-no">${-r.libres} sobre cupo</span>`;
-  return r.libres === 0 ? '<span class="ins27-e-lleno">completo</span>' : `<span class="ins27-e-ok">${r.libres} libre${r.libres === 1 ? '' : 's'}</span>`;
+  if(r.est === 'sincap') return '<span class="ins27-sub">Sin asientos definidos</span>';
+  if(r.est === 'validar') return '<span class="ins27-e-val">Por validar</span>';
+  if(r.est === 'validado') return '<span class="ins27-e-ok">✓ Validado</span>';
+  if(r.est === 'no') return `<span class="ins27-e-no">⚠ Sobrecupo · ${-r.libres}</span>`;
+  return r.libres === 0 ? '<span class="ins27-e-lleno">Lleno</span>' : `<span class="ins27-e-ok"><b>${r.libres}</b> disponible${r.libres === 1 ? '' : 's'}</span>`;
 }
+// Franjas de la matriz. 4 y 5 van juntas porque son un mismo recorrido
+const FRANJAS = [
+  {t:'Mañana', d:'Entrada al colegio', ks:['v1', 'v2'], jor:['Mañana']},
+  {t:'Recorrido compartido', d:'Salida de la mañana y entrada de prebásica de la tarde, en el mismo furgón', ks:['v4', 'v5'], jor:['Mañana', 'Tarde']},
+  {t:'Tarde', d:'Entrada al colegio y salida a casa', ks:['v3', 'v6'], jor:['Tarde']}
+];
+const NOTA_VENT = {v2:'Un solo furgón para todo Cauquenes', v5:'Llegada antes de las 13:40'};
+const franjasVisibles = () => FRANJAS.filter(fr => !ST.fA.jor || fr.jor.includes(ST.fA.jor));
+const ventVisible = k => franjasVisibles().some(fr => fr.ks.includes(k));
+const participa = (f, k) => k !== 'v2' || (!!furgonV2() && furgonV2().id === f.id);
+// Indicadores: solo leen el estado que ya entrega estadoTabla
+const INDICADORES = {
+  over:{t:['Sobrecupo', 'Sobrecupos'], fn:r => r.est === 'no'},
+  check:{t:['Furgón por validar', 'Furgones por validar'], fn:r => r.est === 'validar'},
+  full:{t:['Furgón lleno', 'Furgones llenos'], fn:r => r.est === 'ok' && r.libres === 0}
+};
+// Con sobrecupo en 4 o 5, la otra ventana del recorrido no se informa por separado
+function estadoCelda(f, occ, k){
+  const r = estadoTabla(f, occ, k), par = k === 'v4' ? 'v5' : k === 'v5' ? 'v4' : '';
+  if(par && r.est !== 'no' && estadoTabla(f, occ, par).est === 'no') return Object.assign({}, r, {est:'par', libres:null});
+  return r;
+}
+function hallazgos(ind, fs, occ){
+  const l = [];
+  franjasVisibles().forEach(fr => fr.ks.forEach(k => fs.forEach(f => {
+    if(participa(f, k) && INDICADORES[ind].fn(estadoCelda(f, occ, k))) l.push({k, f});
+  })));
+  return l;
+}
+const sinFurgonLista = () => ST.insc.filter(i => i.estado === 'inscrito' && !i.furgon_id && pasaFA(i));
+function barraAsig(fs, occ){
+  if(!fs.length) return '';
+  const seg = (v, t) => `<button aria-pressed="${ST.fA.jor === v}" onclick="INS27.setFiltro('fA','jor','${v}')">${t}</button>`;
+  const ind = k => {
+    const l = hallazgos(k, fs, occ), n = k === 'over' ? l.length : new Set(l.map(x => x.f.id)).size;
+    return `<button class="ins27-ind ${n ? 'ins27-ind-' + k : ''}" data-ind="${k}" aria-pressed="${ST.fInd === k}" ${n || ST.fInd === k ? '' : 'disabled'} onclick="INS27.setIndicador('${k}')"><b>${n}</b> ${INDICADORES[k].t[n === 1 ? 0 : 1]}${k === 'over' && n === 1 ? ` <small>${e(l[0].f.nombre)} · ${e(VENTANAS.find(v => v.k === l[0].k).h)}</small>` : ''}</button>`;
+  };
+  const ns = sinFurgonLista().length;
+  return `<div class="ins27-barra"><div class="ins27-campo"><span>Jornada</span><div class="ins27-seg" role="group" aria-label="Jornada">${seg('', 'Ambas')}${seg('Mañana', 'Mañana')}${seg('Tarde', 'Tarde')}</div></div>
+      <label class="ins27-campo"><span>Sector</span>${selFiltro('fA', 'sec', ST.fA.sec, OPC_SEC().concat([['_rev', 'Revisar (sin sector)']]), 'Todos los sectores')}</label>
+      <label class="ins27-campo"><span>Curso</span>${selFiltro('fA', 'cur', ST.fA.cur, CURSOS.filter(c => ST.insc.some(i => i.curso_2027 === c)).map(c => [c, c]), 'Todos los cursos')}</label>
+      ${ST.fA.sec || ST.fA.jor || ST.fA.cur ? '<button class="btn btn-sm" onclick="INS27.limpiarFiltros()">Limpiar</button>' : ''}</div>
+    <div class="ins27-inds">${ind('over')}${ind('check')}${ind('full')}<button class="ins27-ind" data-ind="sinf" ${ns ? '' : 'disabled'} onclick="INS27.verSinFurgon()"><b>${ns}</b> Sin furgón</button></div>
+    ${ST.fA.sec || ST.fA.cur ? '<div class="ins27-ayuda">Sector y curso filtran la lista de abajo. La tabla sigue mostrando la ocupación total de cada furgón.</div>' : ''}`;
+}
+function setIndicador(k){ ST.fInd = ST.fInd === k ? '' : k; render(); }
+function verSinFurgon(){
+  ST.asigVista = 'asignar'; ST.fAsig = 'sinf'; ST.fAF = ''; render();
+  const l = document.querySelector('#v-insc27 .ins27-lista'); if(l) l.scrollIntoView({block:'center'});
+}
+const claseEstado = r => r.est === 'no' ? 'ins27-t-no' : r.est === 'validar' ? 'ins27-t-val' : (r.est === 'ok' && r.libres === 0) ? 'ins27-t-lleno' : '';
 function tableroVentanas(fs, occ){
   if(!fs.length) return '';
   const f2 = furgonV2(), nc = fs.length;
+  const boton = (k, fid, txt) => `<button onclick="INS27.verVentana('${k}','${fid}')" title="Ver alumnos">${txt}</button>`;
   const celda = (v, f) => {
-    if(v.k === 'v2' && (!f2 || f2.id !== f.id)) return '<td class="ins27-vno">—</td>';
-    const r = estadoVent(f, occ[f.id], v.k);
-    const pre = v.mixta ? alumnosVent(v.k, f.id).filter(esPre).length : 0;
-    const enlazada = v.k === 'v4' || v.k === 'v5';
-    const sel = ST.fVen === v.k && ST.fVenF === f.id;
-    return `<td class="ins27-vc ${r.est === 'no' ? 'ins27-vc-no' : ''} ${sel ? 'ins27-vc-sel' : ''}"><button onclick="INS27.verVentana('${v.k}','${f.id}')" title="Ver alumnos">
-      <b>${r.n}</b><small> / ${r.cap || '?'}</small>
-      ${v.mixta && r.n ? `<div class="ins27-sub">${r.n - pre} bás · ${pre} preb</div>` : ''}
-      ${enlazada && r.est !== 'no' ? '' : `<div>${txtEstado(r)}</div>`}</button></td>`;
+    if(!participa(f, v.k)) return '<td class="ins27-na">No aplica</td>';
+    const r = estadoCelda(f, occ, v.k), sel = ST.fVen === v.k && ST.fVenF === f.id ? 'ins27-t-sel' : '';
+    const est = r.est === 'par' ? '<span class="ins27-sub">Recorrido con sobrecupo</span>' : txtEstado(r);
+    return `<td class="ins27-celda ${claseEstado(r)} ${sel}" data-celda="${v.k}|${e(f.nombre)}">${boton(v.k, f.id, `<span class="ins27-oc"><b>${r.n}</b> / ${r.cap || '—'}</span><span class="ins27-est">${est}</span>`)}</td>`;
   };
   const fila = v => {
-    const total = alumnosVent(v.k).length, sinF = alumnosVent(v.k, '').length;
-    const quien = v.k === 'v1' ? `${nc} furgones (según configuración)` : v.k === 'v2' ? '1 furgón'
-      : nc === 4 ? '4 furgones' : `4 furgones previstos · ${nc} activos`;
     let cel = fs.map(f => celda(v, f)).join('');
-    if(v.k === 'v2' && !f2) cel = `<td colspan="${nc}" class="ins27-vdef"><b>${alumnosVent('v2', '_v2').length}</b> asignados · <span class="ins27-e-val">capacidad por validar</span>
-      <div class="ins27-sub">Falta indicar qué furgón hace esta ventana. <a href="#" onclick="INS27.abrirConfigAsig();return false">Definir</a></div></td>`;
-    return `<tr class="${v.k === 'v4' || v.k === 'v5' ? 'ins27-vlink' : ''}"><th scope="row"><button onclick="INS27.verVentana('${v.k}','')" title="Ver todos los alumnos de la ventana">
-      <span class="ins27-vh">${e(v.h)}</span> <span class="badge ins27-s-${v.s}">${v.s === 'ida' ? '→' : '←'} ${SENTIDO[v.s]}</span>
-      <div class="ins27-vt">${v.n}. ${e(v.t)}</div>
-      <div class="ins27-sub">${v.nota ? e(v.nota) + ' · ' : ''}${total} alumno${total === 1 ? '' : 's'} · ${e(quien)}</div></button></th>${cel}
-      <td class="ins27-vc">${sinF ? `<button onclick="INS27.verVentana('${v.k}','_sin')"><b>${sinF}</b></button>` : '<span class="ins27-sub">0</span>'}</td></tr>`;
+    if(v.k === 'v2' && !f2) cel = `<td colspan="${nc}" class="ins27-vdef"><b>${alumnosVent('v2', '_v2').length}</b> asignados · Falta indicar qué furgón hace esta ventana. <a href="#" onclick="INS27.abrirConfigAsig();return false">Definir</a></td>`;
+    return `<tr class="ins27-f-${v.k}"><th scope="row">${boton(v.k, '', `<span class="ins27-hora"><i>${SENTIDO[v.s]}</i> ${e(v.h)}</span>
+      <span class="ins27-rec">${v.n}. ${e(v.t)}</span>${NOTA_VENT[v.k] ? `<span class="ins27-rec">${NOTA_VENT[v.k]}</span>` : ''}`)}</th>${cel}</tr>`;
   };
-  const conjunto = `<tr class="ins27-vlink ins27-vjunto"><th scope="row"><b>4 y 5: mismos furgones, mismo recorrido</b>
-      <div class="ins27-sub">La capacidad es una sola, no se suma</div></th>
-    ${fs.map(f => { const a = estadoVent(f, occ[f.id], 'v4'), b = estadoVent(f, occ[f.id], 'v5');
-      return `<td>${txtEstado(a.est === 'no' ? a : b)}</td>`; }).join('')}<td></td></tr>`;
-  const sinDef = listaEspera('').length, nJ = ocupan(i => i.furgon_id && jorPend(i)).length;
-  return `<div style="overflow:auto;margin-top:10px"><table class="ins27-vent"><thead><tr><th>Ventana horaria</th>
-    ${fs.map(f => `<th class="ins27-fh ${ST.fAF === f.id ? 'ins27-vc-sel' : ''}"><button onclick="INS27.setAsigFurgon('${f.id}')" title="Filtrar la lista de abajo por este furgón">${e(f.nombre)}
-      <div class="ins27-sub">${e((f.sectores || []).join(', ') || '—')} · ${Number(f.asientos) || '?'} asientos</div></button></th>`).join('')}<th>Sin furgón</th></tr></thead>
-    <tbody>${VENTANAS.map(v => fila(v) + (v.k === 'v5' ? conjunto : '')).join('')}</tbody>
-    <tfoot><tr><th scope="row">Fuera de cupo<div class="ins27-sub">No ocupan asiento</div></th>${fs.map(f => pieFurgon(f, occ)).join('')}
-      <td>${sinDef ? `<button class="badge ins27-c-esp" onclick="INS27.irEspera('_sin','espera')">⏸️ ${sinDef} en espera</button>` : ''}</td></tr></tfoot></table></div>
-    <div class="ins27-sub" style="margin-top:6px">Un alumno con servicio completo aparece en su ida y en su regreso: es el mismo registro, por eso las ventanas no se suman entre sí.${nJ ? ` <b>${nJ}</b> con furgón ${nJ === 1 ? 'tiene' : 'tienen'} la jornada por confirmar ⏳: si cambia, ${nJ === 1 ? 'cambia' : 'cambian'} de ventana.` : ''}</div>`;
+  // Pie del recorrido 4 + 5: validación por furgón
+  const ruta = f => {
+    const a = estadoTabla(f, occ, 'v4'), b = estadoTabla(f, occ, 'v5');
+    if(a.est !== 'no' && b.est !== 'no'){
+      if(a.est === 'validar') return `<td><button class="btn ins27-bval" onclick="INS27.abrirValidar('${f.id}')">Validar recorrido</button></td>`;
+      const v = a.est === 'validado' ? valida45(f) : null;
+      if(v) return `<td title="${e(v.nota || '')}"><span class="ins27-sub">${e(v.por)} · ${e(fechaHora(v.en))}</span></td>`;
+    }
+    return '<td><span class="ins27-sub">Capacidad compartida</span></td>';
+  };
+  const con = ST.fInd ? new Set(hallazgos(ST.fInd, fs, occ).map(x => x.k)) : null;
+  const cuerpo = franjasVisibles().filter(fr => !con || fr.ks.some(k => con.has(k))).map(fr => {
+    const comp = fr.ks.includes('v4');
+    const ks = comp ? fr.ks : fr.ks.filter(k => !con || con.has(k));
+    return `<tr class="ins27-franja"><th colspan="${nc + 1}"><div><b>${fr.t}</b> <span>${fr.d}</span></div></th></tr>
+      ${ks.map(k => fila(VENTANAS.find(v => v.k === k))).join('')}
+      ${comp ? `<tr class="ins27-ruta"><th scope="row">Mismo furgón · 4 + 5</th>${fs.map(ruta).join('')}</tr>` : ''}`;
+  }).join('');
+  return `<div class="ins27-marco"><table class="ins27-vent"><thead><tr><th scope="col">Ventana horaria<div class="ins27-asi">Ocupados / asientos</div></th>
+    ${fs.map(f => `<th scope="col" class="${ST.fAF === f.id ? 'ins27-t-sel' : ''} ${ST.fA.sec && (f.sectores || []).includes(ST.fA.sec) ? 'ins27-t-sec' : ''}"><button onclick="INS27.setAsigFurgon('${f.id}')" title="Ver solo este furgón en la lista de abajo"><span class="ins27-fnom">${e(f.nombre)}</span>
+      <span class="ins27-fsec">${e((f.sectores || []).join(', ') || 'Sin sector')}</span> <span class="ins27-asi">· ${Number(f.asientos) || '?'} asientos</span></button></th>`).join('')}</tr></thead>
+    <tbody>${cuerpo || `<tr><td colspan="${nc + 1}" class="ins27-na">Nada con ese indicador en esta jornada. <a href="#" onclick="INS27.setIndicador('');return false">Ver todas las ventanas</a></td></tr>`}</tbody>
+    <tfoot><tr><th scope="row">En lista de espera</th>${fs.map(f => pieFurgon(f, occ)).join('')}</tr></tfoot></table></div>`;
 }
 function pieFurgon(f, occ){
-  const cu = t => ST.insc.filter(i => tipoEsp(i) === t && i.espera_furgon_id === f.id).length;
-  const esp = listaEspera(f.id), nObs = cu('observacion'), nNv = cu('no_viable');
-  const recibe = ST.insc.filter(i => tipoEsp(i) === 'observacion' && i.alt_furgon_id === f.id && cabe(f, occ, i) === 'ok').length;
+  const esp = listaEspera(f.id);
   const sig = Number(f.asientos) > 0 ? esp.find(i => ['ok', 'validar'].includes(cabe(f, occ, i))) : null;
-  const b = (n, t, cl, ic, tx) => n ? `<button class="badge ${cl}" onclick="INS27.irEspera('${f.id}','${t}')">${ic} ${n} ${tx}</button>` : '';
-  return `<td data-furgon="${e(f.nombre)}"><div class="ins27-chips">${b(esp.length, 'espera', 'ins27-c-esp', '⏸️', 'en espera')}${b(nObs, 'observacion', 'ins27-c-obs', '🔎', 'observación')}${b(nNv, 'no_viable', 'ins27-c-nv', '⛔', nNv === 1 ? 'no viable' : 'no viables')}
-    ${recibe ? `<span class="badge ins27-c-ok">puede recibir ${recibe} de observación</span>` : ''}${esp.length || nObs || nNv || recibe ? '' : '<span class="ins27-sub">—</span>'}</div>
-    ${sig ? `<div class="ins27-sig">Siguiente: <b>${e(capNombre(sig.nombre))}</b>${cabe(f, occ, sig) === 'validar' ? ' <span class="ins27-e-val">por validar</span>' : ''}
-      <button class="btn btn-sm" onclick="INS27.ofrecerEspera('${sig.id}')">Ofrecer</button></div>` : ''}</td>`;
+  return `<td><div class="ins27-pie"><span data-espera="${e(f.nombre)}">${esp.length ? `<button onclick="INS27.irEspera('${f.id}','espera')" title="Ver lista de espera">${esp.length}</button>` : 0}</span>
+    <div data-furgon="${e(f.nombre)}">${sig ? `${cabe(f, occ, sig) === 'validar' ? '<span class="ins27-e-val">Cupo por validar</span>' : '<span class="ins27-e-ok">Hay cupo</span>'} para ${e(capNombre(sig.nombre))}
+      <button class="btn btn-sm" onclick="INS27.ofrecerEspera('${sig.id}')">Ofrecer</button>` : ''}</div></div></td>`;
+}
+// Explicación de la operación en palabras simples (pestaña "¿Cómo leer esta tabla?")
+function guiaHtml(fs){
+  const f2 = furgonV2(), n = k => { const c = alumnosVent(k).length; return `${c} alumno${c === 1 ? '' : 's'}`; };
+  const paso = (h, t, d, k, cl) => `<li class="${cl || ''}"><div class="ins27-gh">${h}</div><div><b>${t}</b><p>${d}</p></div><span>${n(k)}</span></li>`;
+  return `<div class="ins27-guia"><h3>Así funciona un día</h3><p>Letra A es jornada de mañana. Letra B es jornada de tarde.</p><ol>
+    ${paso('07:00 a 08:00', '1. Entra la básica de la mañana', 'Los furgones pasan a buscar a los alumnos de 1° a 8° letra A y los llevan al colegio.', 'v1')}
+    ${paso('08:00 a 09:00', '2. Entra la prebásica de la mañana', `Un solo furgón${f2 ? ` (${e(f2.nombre)})` : ''} recorre todo Cauquenes y lleva a los de prekínder A y kínder A.`, 'v2')}
+    ${paso('12:00 a 13:00', '3. Entra la básica de la tarde', 'Los furgones pasan a buscar a los alumnos de 1° a 8° letra B y los llevan al colegio.', 'v3')}
+    ${paso('13:00 a 14:00', '4. Se van a casa los de la mañana', 'Salen todos los de letra A, básica y prebásica juntos.', 'v4', 'ins27-gl')}
+    ${paso('13:00 a 14:00', '5. En ese mismo viaje, entra la prebásica de la tarde', 'A medida que bajan los de la mañana, el furgón recoge a prekínder B y kínder B. Deben llegar antes de las 13:40.', 'v5', 'ins27-gl')}
+    ${paso('18:00 a 19:00', '6. Se van a casa los de la tarde', 'Salen todos los de letra B, básica y prebásica juntos, en los mismos furgones.', 'v6')}
+  </ol>
+  <h3>Qué significa cada dato</h3><dl>
+    <dt>16 / 20</dt><dd>Van 16 alumnos en ese furgón a esa hora y tiene 20 asientos.</dd>
+    <dt><span class="ins27-e-ok">4 disponibles</span></dt><dd>Todavía caben 4 alumnos.</dd>
+    <dt><span class="ins27-e-lleno">Lleno</span></dt><dd>No cabe nadie más a esa hora. En otro horario puede haber espacio.</dd>
+    <dt><span class="ins27-e-no">⚠ Sobrecupo · 2</span></dt><dd>Hay 2 alumnos más que asientos. Hay que moverlos.</dd>
+    <dt><span class="ins27-e-val">Por validar</span></dt><dd>Entre los que bajan y los que suben hay más alumnos que asientos. Puede funcionar si bajan algunos antes: alguien debe revisar el recorrido.</dd>
+    <dt><span class="ins27-e-ok">✓ Validado</span></dt><dd>Alguien ya revisó ese recorrido y funciona con esos alumnos. Para sumar otro, hay que revisarlo de nuevo.</dd></dl>
+  <h3>Un ejemplo</h3><p>Un alumno de 3°A con servicio completo aparece en la 1, cuando entra, y en la 4, cuando vuelve a casa. Es el mismo niño, por eso las filas no se suman. Para darle cupo debe haber espacio en las dos.</p></div>`;
 }
 // Alumnos de una ventana (se abre al tocar una celda)
+function filaVent(i, k){
+  const otra = tramosDe(i).find(x => x !== k);
+  return `<tr><td><b>${e(i.nombre)}</b><div class="ins27-sub">${e(i.direccion || 'sin dirección')}${i.sector_2027 ? ' · ' + e(i.sector_2027) : ''}</div></td>
+    <td>${e(i.curso_2027)}${jorPend(i) ? ' <span class="badge ins27-c-esp">Jornada por confirmar</span>' : ''}</td>
+    <td>${i.servicio ? e(servTxt(i.servicio)) : '<span class="ins27-e-val">Servicio sin definir</span>'}${otra ? `<div class="ins27-sub">también en la ${otra.slice(1)}</div>` : ''}</td><td>${e(estadoTxt(i))}</td></tr>`;
+}
+const ordenVent = (a, b) => esPre(b) - esPre(a) || CURSOS.indexOf(a.curso_2027) - CURSOS.indexOf(b.curso_2027) || String(a.nombre).localeCompare(String(b.nombre));
+// 4 y 5 de un furgón: las dos listas del mismo recorrido, con su validación
+function panelMediodia(f){
+  const r = estadoTabla(f, ocupacion(), 'v4'), r5 = estadoTabla(f, ocupacion(), 'v5'), j = r.est === 'no' ? r : r5;
+  const a = alumnosVent('v4', f.id).sort(ordenVent), b = alumnosVent('v5', f.id).sort(ordenVent), pa = a.filter(esPre).length;
+  const v = j.est === 'validado' ? valida45(f) : null;
+  const g = (t, l, k) => `<div class="ins27-vt" style="margin:14px 0 4px">${t}</div>${l.length ? `<table class="ins27-tab"><tbody>${l.map(i => filaVent(i, k)).join('')}</tbody></table>` : '<div class="ins27-sub">Ninguno</div>'}`;
+  return `<div class="ins27-vpanel"><div class="ins27-cab"><div><div class="ins27-vt">${e(f.nombre)} · 13:00 a 14:00</div><span class="ins27-sub">${e(f.asientos || '?')} asientos</span></div>
+      <button class="btn btn-sm" onclick="INS27.verVentana('')">Cerrar</button></div>
+    ${j.est === 'validar' ? `<div class="ins27-aviso ins27-t-val"><span>Por validar${validacion45(f.id) ? ': cambió desde la última validación' : ''}</span><button class="btn" onclick="INS27.abrirValidar('${f.id}')">Validar recorrido</button></div>`
+      : v ? `<div class="ins27-aviso ins27-t-ok"><span>✓ Validado por ${e(v.por)} · ${e(fechaHora(v.en))}${v.nota ? `<div style="font-weight:400">${e(v.nota)}</div>` : ''}</span><button class="btn btn-sm" onclick="INS27.quitarValidacion('${f.id}')">Quitar</button></div>`
+      : `<div style="font-size:15px">${txtEstado(j)}</div>`}
+    ${g(`Salida · ${a.length} <span class="ins27-sub">${a.length - pa} básica, ${pa} prebásica</span>`, a, 'v4')}
+    ${g(`Entrada · ${b.length} <span class="ins27-sub">solo prebásica, ingreso 13:40</span>`, b, 'v5')}</div>`;
+}
 function panelVentana(k){
   const v = VENTANAS.find(x => x.k === k);
   const fids = ST.fVenF ? [ST.fVenF === '_sin' ? '' : ST.fVenF]
     : k === 'v2' ? [furgonV2() ? furgonV2().id : '_v2', ''] : furgonesActivos().map(f => f.id).concat(['']);
+  if((k === 'v4' || k === 'v5') && furgonDe(ST.fVenF)) return panelMediodia(furgonDe(ST.fVenF));
   let h = `<div class="ins27-vpanel"><div class="ins27-row" style="padding:0 0 6px"><div><b>${v.n}. ${e(v.t)} · ${SENTIDO[v.s]}</b> <span class="ins27-sub">${e(v.h)}${v.nota ? ' · ' + e(v.nota) : ''}</span></div>
     <span class="ins27-acts">${ST.fVenF ? `<button class="btn btn-sm" onclick="INS27.verVentana('${k}','')">Ver todos los furgones</button>` : ''}<button class="btn btn-sm" onclick="INS27.verVentana('')">Cerrar</button></span></div>
-    ${k === 'v4' ? '<div class="ins27-sub">En este mismo recorrido se recoge a prebásica de la tarde: se ve en la ventana 5.</div>' : k === 'v5' ? '<div class="ins27-sub">Se recogen mientras el furgón deja a los alumnos de la ventana 4. Deben llegar antes de las 13:40.</div>' : ''}`;
+`;
   let total = 0;
   fids.forEach(fid => {
-    const l = alumnosVent(k, fid).sort((a, b) => esPre(b) - esPre(a) || CURSOS.indexOf(a.curso_2027) - CURSOS.indexOf(b.curso_2027) || String(a.nombre).localeCompare(String(b.nombre)));
+    const l = alumnosVent(k, fid).sort(ordenVent);
     if(!l.length) return;
     total += l.length;
     const c = t => l.filter(i => i.estado === t).length;
     h += `<div class="ins27-sep">${e(fid === '' ? 'Sin furgón asignado' : fid === '_v2' ? 'Furgón de la ventana 2 por definir' : furgonDe(fid).nombre)} · ${l.length} alumno${l.length === 1 ? '' : 's'}
         <span style="font-weight:400;text-transform:none">(${c('confirmado')} confirmados · ${c('ofrecido')} ofrecidos · ${c('inscrito')} sin ofrecer)</span></div>
-      <table class="ins27-tab"><tbody>${l.map(i => { const otra = tramosDe(i).find(x => x !== k);
-        return `<tr><td style="width:28%"><b>${e(i.nombre)}</b></td><td style="width:16%">${e(i.curso_2027)} ${esPre(i) ? '<span class="badge ins27-c-obs">Prebásica</span>' : ''}${jorPend(i) ? ' <span class="ins27-sub" title="Si cambia la jornada, cambia de ventana">⏳ jornada por confirmar</span>' : ''}</td>
-          <td style="width:20%">${i.servicio ? e(servTxt(i.servicio)) : '<span class="ins27-e-val">Servicio sin definir (cuenta como completo)</span>'}${otra ? `<div class="ins27-sub">también en ventana ${otra.slice(1)}</div>` : ''}</td>
-          <td>${e(i.sector_2027 || 'Revisar')}<div class="ins27-sub">${e(i.direccion || 'sin dirección')}</div></td><td style="width:12%">${e(estadoTxt(i))}</td></tr>`; }).join('')}</tbody></table>`;
+      <table class="ins27-tab"><tbody>${l.map(i => filaVent(i, k)).join('')}</tbody></table>`;
   });
   return h + (total ? '' : '<div class="ins27-hint">No hay alumnos en esta ventana.</div>') + '</div>';
 }
@@ -9154,10 +9308,38 @@ function filaBase(i, tier, extra){
     <td class="ins27-dir">${i.direccion ? e(i.direccion) : '<span class="ins27-sub">sin dirección</span>'}</td>
     <td style="white-space:nowrap">${e(i.curso_2027)}${jorPend(i) ? ' ⏳' : ''}</td>${extra || ''}`;
 }
+const diasOferta = i => i.estado === 'ofrecido' && i.oferta_vence ? Math.round((new Date(i.oferta_vence + 'T12:00:00') - new Date(isoLocal(new Date()) + 'T12:00:00')) / 864e5) : null;
+// Pendiente de una decisión: sin furgón, sin ofrecer, u oferta vencida o que vence hoy o mañana
+const porResolver = i => i.estado === 'inscrito' || (diasOferta(i) !== null && diasOferta(i) <= 1);
+function etiquetas(i, tier){
+  const df = deudaFamilia(i), d = diasOferta(i), t = [];
+  const b = (cl, x, tt) => t.push(`<span class="badge ${cl}"${tt ? ` title="${e(tt)}"` : ''}>${x}</span>`);
+  if(df.total) i.deuda_acuerdo ? b('ins27-c-ok', `Deuda ${e(plata(df.total))} · ${e(ACUERDOS[i.deuda_acuerdo] || 'con acuerdo')}`, i.deuda_acuerdo_detalle) : b('ins27-c-nv', `Debe ${e(plata(df.total))}`, df.det.join(' · '));
+  if(!i.sector_2027) b('ins27-c-esp', 'Sin sector');
+  if(jorPend(i)) b('ins27-c-esp', 'Jornada por confirmar');
+  if(d !== null) d < 0 ? b('ins27-c-nv', `Vencida el ${e(fechaCorta(i.oferta_vence))}`) : d === 0 ? b('ins27-c-esp', 'Vence hoy') : d === 1 ? b('ins27-c-esp', 'Vence mañana') : b('ins27-c-obs', `Ofrecido hasta el ${e(fechaCorta(i.oferta_vence))}`);
+  if(i.estado === 'confirmado') b('ins27-c-ok', '✓ Confirmado');
+  if(i.estado === 'en_espera') b('ins27-c-esp', e(estadoTxt(i)));
+  return t.join(' ');
+}
+function accionFila(i){
+  if(i.estado === 'ofrecido') return `${ofertaVencida(i) ? `<button class="btn" onclick="INS27.liberar('${i.id}')">Liberar</button> ` : ''}<button class="btn" onclick="INS27.abrirConfirmar('${i.id}')">Confirmar</button>`;
+  if(i.estado === 'inscrito' && i.furgon_id) return `<button class="btn" onclick="INS27.ofrecer('${i.id}')">Ofrecer cupo</button>`;
+  return '';
+}
+function filaMas(i){
+  const df = deudaFamilia(i);
+  return `<tr class="ins27-masf"><td colspan="6"><div class="ins27-acts">
+    <button class="btn" title="Mensaje WhatsApp" onclick="INS27.abrirMensaje('${i.id}')">Mensaje WhatsApp</button>
+    <button class="btn" onclick="INS27.abrirEditar('${i.id}')">Editar ficha</button>
+    ${df.total || i.deuda_acuerdo ? `<button class="btn" onclick="INS27.abrirAcuerdo('${i.id}')">Acuerdo de deuda</button>` : ''}
+    ${i.estado !== 'confirmado' && i.estado !== 'en_espera' ? `<button class="btn" onclick="INS27.abrirEspera('${i.id}')">Espera, observación o no viable</button>` : ''}
+    ${(i.estado === 'ofrecido' && !ofertaVencida(i)) || i.estado === 'confirmado' ? `<button class="btn" onclick="INS27.liberar('${i.id}')">Liberar cupo</button>` : ''}
+    <label class="ins27-lab">Sector ${selSector(i)}</label></div>
+    ${i.estado === 'confirmado' ? `<div class="ins27-sub" style="margin-top:6px">${i.pago_conf_monto ? 'Pagó ' + e(plata(i.pago_conf_monto)) + ' el ' : ''}${e(fechaCorta(i.pago_conf_fecha))} · ${i.contrato_firmado ? 'contrato firmado' : 'sin contrato'}</div>` : ''}</td></tr>`;
+}
 function vistaAsignar(){
-  let h = `<div class="ins27-sub" style="margin-bottom:6px">Orden: antiguo al día → hermano → con deuda sin acuerdo → nuevo; luego hora de llegada.</div>
-    <table class="ins27-tab"><thead><tr><th>#</th><th>Alumno</th><th>Prioridad</th><th>Deuda familiar</th><th>Sector · servicio</th><th>Dirección</th><th>Curso</th><th>Furgón</th><th>Cupo</th><th></th></tr></thead><tbody>`;
-  let n = 0, filas = 0;
+  let h = `<table class="ins27-tab ins27-lista"><tbody>`, n = 0, filas = 0;
   ranking().forEach(({i, tier}) => {
     n++;
     if(!pasaFiltroAsig(i, tier)) return;
@@ -9165,25 +9347,15 @@ function vistaAsignar(){
     if(!pasaFA(i)) return;
     if(ST.fAF && ST.fAF !== '_sin' && i.furgon_id !== ST.fAF) return;
     filas++;
-    const df = deudaFamilia(i);
-    h += `<tr class="${i.estado === 'en_espera' ? 'ins27-off' : ''}">
-      <td>${n}</td>
-      <td><b>${e(i.nombre)}</b> ${badgeTipo(i.tipo)}</td>
-      <td><span class="badge ins27-tier${tier}">${e(TIER_TXT[tier])}</span></td>
-      <td>${df.total ? `<span class="badge" style="background:var(--rd-bg);color:var(--rd)" title="${e(df.det.join(' · '))}">${e(plata(df.total))}</span>` : '<span class="ins27-sub">Al día</span>'}
-        ${i.deuda_acuerdo ? `<div class="ins27-sub" title="${e(i.deuda_acuerdo_detalle || '')}">✓ ${e(ACUERDOS[i.deuda_acuerdo] || '')}</div>` : ''}
-        ${df.total || i.deuda_acuerdo ? `<button class="btn btn-sm" onclick="INS27.abrirAcuerdo('${i.id}')">Acuerdo</button>` : ''}</td>
-      <td>${selSector(i)}<div class="ins27-sub">${e(servTxt(i.servicio))}</div></td>
-      <td class="ins27-dir">${i.direccion ? e(i.direccion) : '<span class="ins27-sub">sin dirección</span>'}
-        <button class="btn btn-sm" title="Editar ficha (dirección, contacto)" onclick="INS27.abrirEditar('${i.id}')">✎</button></td>
-      <td style="white-space:nowrap">${e(i.curso_2027)}${jorPend(i) ? ' ⏳' : ''}</td>
+    const ab = ST.fMas === i.id;
+    h += `<tr><td class="ins27-num" title="Lugar según prioridad">${n}</td>
+      <td><b>${e(i.nombre)}</b><div class="ins27-sub">${i.tipo === 'antiguo' ? '' : e(TIPOS[i.tipo] || '') + ' · '}${e(i.curso_2027)}${i.sector_2027 ? ' · ' + e(i.sector_2027) : ''} · ${e(servTxt(i.servicio))}</div></td>
+      <td>${etiquetas(i, tier)}</td>
+      <td>${i.direccion ? e(i.direccion) : '<span class="ins27-sub">Sin dirección</span>'}</td>
       <td>${selFurgon(i)}</td>
-      <td style="white-space:nowrap">${celdaCupo(i)}</td>
-      <td style="white-space:nowrap"><button class="btn btn-sm" title="Mensaje WhatsApp" onclick="INS27.abrirMensaje('${i.id}')">💬</button>
-        ${i.estado !== 'confirmado' && i.estado !== 'en_espera' ? `<button class="btn btn-sm" title="Espera, observación o no viable" onclick="INS27.abrirEspera('${i.id}')">⏸️</button>` : ''}</td></tr>`;
+      <td class="ins27-fin">${accionFila(i)} <button class="btn ins27-pt" aria-expanded="${ab}" aria-label="Más acciones para ${e(i.nombre)}" onclick="INS27.masFila('${i.id}')">⋯</button></td></tr>${ab ? filaMas(i) : ''}`;
   });
-  h += `</tbody></table>${filas ? '' : '<div class="ins27-hint">No hay alumnos con estos filtros.</div>'}`;
-  return h;
+  return h + `</tbody></table>${filas ? '' : `<div class="ins27-hint">${ST.fAsig === 'res' && !ST.fAF && !ST.fA.sec && !ST.fA.jor && !ST.fA.cur ? 'No queda nada por resolver.' : 'No hay alumnos con estos filtros.'}</div>`}`;
 }
 function vistaEspera(occ){
   const grupos = furgonesActivos().map(f => ({f, id:f.id})).concat([{f:null, id:''}])
@@ -9244,6 +9416,7 @@ function vistaNoViables(){
 }
 function pasaFiltroAsig(i, tier){
   switch(ST.fAsig){
+    case 'res':  return porResolver(i);
     case 'sinf': return i.estado === 'inscrito' && !i.furgon_id;
     case 'asig': return i.estado === 'inscrito' && !!i.furgon_id;
     case 'ofre': return i.estado === 'ofrecido';
@@ -9259,23 +9432,9 @@ function selFurgon(i){
   if(!fs.length) return '<span class="ins27-sub">—</span>';
   const bloq = i.estado === 'confirmado';
   return `<select class="ins27-sel" ${bloq ? 'disabled title="Confirmado: libera el cupo para cambiarlo"' : ''} onchange="INS27.asignarFurgon('${i.id}', this.value)">
-    <option value="">— Sin furgón —</option>
+    <option value="">Elegir furgón</option>
     ${fs.map(f => `<option value="${f.id}" ${i.furgon_id === f.id ? 'selected' : ''}>${e(f.nombre)}${(f.sectores || []).includes(i.sector_2027) ? '' : ' (otro sector)'}</option>`).join('')}
   </select>`;
-}
-function celdaCupo(i){
-  if(i.estado === 'confirmado') return `<span class="badge" style="background:var(--gr-bg);color:var(--gr)">✓ Confirmado</span>
-    <div class="ins27-sub">${i.pago_conf_monto ? e(plata(i.pago_conf_monto)) + ' · ' : ''}${e(fechaCorta(i.pago_conf_fecha))}${i.contrato_firmado ? ' · contrato ✓' : ' · sin contrato'}</div>
-    <button class="btn btn-sm" onclick="INS27.liberar('${i.id}')">Liberar</button>`;
-  if(i.estado === 'ofrecido'){
-    const venc = ofertaVencida(i);
-    return `<span class="badge" style="background:${venc ? 'var(--rd-bg)' : 'var(--bl-bg)'};color:${venc ? 'var(--rd)' : 'var(--bl)'}">${venc ? 'Vencida' : 'Ofrecido'} · ${e(fechaCorta(i.oferta_vence))}</span>
-      <div style="margin-top:3px"><button class="btn btn-p btn-sm" onclick="INS27.abrirConfirmar('${i.id}')">Confirmar</button>
-      <button class="btn btn-sm" onclick="INS27.liberar('${i.id}')">Liberar</button></div>`;
-  }
-  if(i.estado === 'en_espera') return `<span class="ins27-sub">En espera</span>${i.furgon_id ? ` <button class="btn btn-sm" onclick="INS27.ofrecer('${i.id}')">Ofrecer</button>` : ''}`;
-  if(i.furgon_id) return `<button class="btn btn-sm" onclick="INS27.ofrecer('${i.id}')">Ofrecer cupo</button>`;
-  return '<span class="ins27-sub">Asignar furgón</span>';
 }
 
 // ── Acciones (Supabase primero; memoria solo si resulta) ──────────
@@ -9972,24 +10131,48 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .ins27-tier1{background:var(--gr-bg);color:var(--gr)} .ins27-tier2{background:var(--bl-bg);color:var(--bl)}
 .ins27-tier3{background:var(--rd-bg);color:var(--rd)} .ins27-tier4{background:var(--am-bg);color:var(--am)}
 .ins27-dir{max-width:220px;font-size:11.5px}
-.ins27-vent{width:100%;border-collapse:collapse;font-size:12px;min-width:820px}
-.ins27-vent th,.ins27-vent td{padding:7px 9px;border-bottom:1px solid var(--bdr);text-align:left;vertical-align:top;font-weight:400}
-.ins27-vent thead th{border-bottom:1px solid var(--bdrm);font-weight:600;vertical-align:bottom}
-.ins27-vent th:first-child{width:265px;position:sticky;left:0;background:var(--sur);z-index:1}
-.ins27-vent button:not(.btn):not(.badge){all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box}
-.ins27-vent button.badge{border:0;cursor:pointer;font-family:inherit}
-.ins27-vent button:focus-visible{outline:2px solid var(--bl)!important;outline-offset:2px}
-.ins27-vent th{color:var(--tx);text-transform:none;letter-spacing:normal;font-size:12px;background:var(--sur)} .ins27-vent thead th{font-size:13px}
-.ins27-vent tbody tr,.ins27-vent tbody td{background:var(--sur)} .ins27-vent .ins27-sub{font-weight:400}
-.ins27-vent td.ins27-vc-no{background:var(--rd-bg)} .ins27-vent td.ins27-vc:hover{background:var(--sur2)} .ins27-vent .ins27-vjunto td{background:var(--pu-bg)}
-.ins27-vh{font-weight:700;font-variant-numeric:tabular-nums} .ins27-vt{font-size:13px;font-weight:600;margin-top:3px}
-.ins27-vc b{font-size:17px} .ins27-vc small{color:var(--tx2)} .ins27-vc:hover{background:var(--sur2)}
-.ins27-vc-no{background:var(--rd-bg)} .ins27-vc-sel{box-shadow:inset 0 0 0 2px var(--bl)}
-.ins27-vno{color:var(--tx3)} .ins27-vdef{background:var(--sur2)}
-.ins27-vlink th:first-child{box-shadow:inset 4px 0 0 var(--pu);padding-left:14px} .ins27-vjunto td,.ins27-vent .ins27-vjunto th{background:var(--pu-bg)}
-.ins27-s-ida{background:var(--bl-bg);color:var(--bl)} .ins27-s-reg{background:var(--gr-bg);color:var(--gr)}
-.ins27-e-ok{color:var(--gr)} .ins27-e-lleno{color:var(--tx);font-weight:600} .ins27-e-val{color:#92400E;font-weight:600} .ins27-e-no{color:var(--rd);font-weight:700}
-.ins27-chips{display:flex;flex-wrap:wrap;gap:4px} .ins27-sig{margin-top:6px;font-size:11.5px}
+.ins27-top{padding-top:10px;display:flex;gap:8px;align-items:center;margin-bottom:8px} .ins27-top .ins27-q{flex:1;max-width:460px;margin-right:auto} .ins27-topres:empty{display:none} .ins27-topres{margin-bottom:10px}
+.ins27-mas{position:relative} .ins27-mas summary{list-style:none;cursor:pointer} .ins27-mas summary::-webkit-details-marker{display:none}
+.ins27-mas>div{position:absolute;right:0;top:calc(100% + 4px);z-index:20;background:var(--sur);border:1px solid var(--bdrm);border-radius:var(--rs);box-shadow:var(--shadow-md);min-width:190px;padding:4px}
+.ins27-mas>div button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;font:inherit;color:var(--tx);cursor:pointer;border-radius:5px} .ins27-mas>div button:hover{background:var(--sur2)}
+.ins27-cab{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px} .ins27-cab .sub-tabs{margin:0}
+.ins27-asig{font-size:15px} .ins27-asig .ins27-sub{font-size:13.5px} .ins27-asig .btn{font-size:14px} .ins27-asig .stab{font-size:14.5px} .ins27-asig .badge{font-size:12.5px} .ins27-asig .ins27-cnt{font-size:12.5px}
+.ins27-asig .ins27-tab td{font-size:14.5px;padding:10px 8px;vertical-align:middle} .ins27-asig .ins27-tab td b{font-size:15.5px;font-weight:600} .ins27-asig .ins27-sel{font-size:14px} .ins27-asig .ins27-dir{font-size:14px}
+.ins27-lista{min-width:860px} .ins27-num{color:var(--tx2);width:34px} .ins27-fin{text-align:right;white-space:nowrap} .ins27-pt{min-width:36px;font-weight:700} .ins27-masf td{background:var(--sur2)!important} .ins27-lab{display:flex;align-items:center;gap:6px;font-size:14px}
+.ins27-marco{overflow-x:auto;border:1px solid #DAE2EA;border-radius:10px;background:#fff}
+.ins27-vent{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:900px;color:#142D43;font-variant-numeric:tabular-nums}
+.ins27-vent th,.ins27-vent td{border:solid #DAE2EA;border-width:0 1px 1px 0;text-align:left;vertical-align:middle;background:#fff;color:inherit;text-transform:none;letter-spacing:normal;padding:0;font-size:14px;font-weight:400}
+.ins27-vent tr>:last-child{border-right:0} .ins27-vent tfoot tr>*{border-bottom:0;border-top:1px solid #B9C7D5;background:#F9FBFD}
+.ins27-vent th:first-child{position:sticky;left:0;z-index:1;width:23%}
+.ins27-vent button:not(.btn){all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;padding:7px 13px} .ins27-vent button:not(.btn):focus-visible,.ins27-seg button:focus-visible,.ins27-ind:focus-visible{outline:3px solid #176DD2!important;outline-offset:-2px}
+.ins27-vent tbody button:not(.btn):hover{background:#163C5A0D}
+.ins27-vent thead th{border-bottom-color:#B9C7D5} .ins27-vent thead th:first-child{padding:8px 13px;font-size:16px;font-weight:700}
+.ins27-fnom{display:block;font-size:17.5px;font-weight:700;line-height:1.25} .ins27-fsec{font-size:15.5px;font-weight:600;color:#305777} .ins27-asi{font-size:13px;font-weight:400;color:#50657A;white-space:nowrap}
+.ins27-vent thead th.ins27-t-sec{background:#E8F1F8;box-shadow:inset 0 3px #355B7F}
+.ins27-vent .ins27-franja th{position:static;background:#E8EFF6;padding:4px 13px;color:#263F5D} .ins27-franja div{position:sticky;left:13px;width:fit-content} .ins27-franja b{font-size:15px} .ins27-franja span{font-size:13px;margin-left:6px}
+.ins27-hora{display:block;font-size:15.5px;font-weight:700;white-space:nowrap} .ins27-hora i{font-style:normal;font-weight:600;color:#245879;margin-right:3px} .ins27-rec{display:block;font-size:13.5px;color:#50657A;line-height:1.3}
+.ins27-oc{display:block;font-size:15px;color:#50657A;line-height:1.2} .ins27-oc b{font-size:21px;font-weight:700;color:#142D43} .ins27-est{display:block;font-size:15.5px;line-height:1.3} .ins27-est .ins27-e-ok b{font-size:18px}
+.ins27-vent td.ins27-na{color:#50657A;background:#F6F8FA;text-align:center;font-size:13.5px;padding:10px} .ins27-vent td.ins27-vdef{padding:10px 13px;background:#FFF6DF;font-size:14.5px}
+.ins27-vent .ins27-f-v4>*{border-bottom:1px dashed #B0BFD0} .ins27-vent .ins27-f-v5>*{border-bottom:0} .ins27-vent .ins27-f-v4 th,.ins27-vent .ins27-f-v5 th,.ins27-vent .ins27-ruta th{background:#F2F6FA}
+.ins27-vent .ins27-ruta th{padding:5px 13px;font-weight:600;font-size:13.5px} .ins27-vent .ins27-ruta td{padding:5px 13px;background:#F9FBFD}
+.ins27-asig .ins27-bval{background:#FFFDF7;border:1px solid #C68B2A;color:#774200;font-weight:700;padding:5px 12px}
+.ins27-vent td.ins27-t-lleno{background:#FFF0EE} .ins27-vent td.ins27-t-val,.ins27-t-val{background:#FFF6DF} .ins27-vent td.ins27-t-no{background:#FFE1DD;box-shadow:inset 5px 0 #AC2922} .ins27-t-ok{background:var(--gr-bg);color:#166534} .ins27-vent .ins27-t-sel{box-shadow:inset 0 0 0 2px #176DD2!important}
+.ins27-vent tfoot th{padding:9px 13px;font-weight:700;font-size:15px} .ins27-pie{display:flex;align-items:center;gap:8px;padding:6px 13px;font-size:13.5px} .ins27-pie>span{font-size:19px;font-weight:700} .ins27-vent .ins27-pie>span button{padding:2px 6px;text-decoration:underline;text-underline-offset:3px}
+.ins27-barra{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin-bottom:8px} .ins27-campo{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#43566B} .ins27-asig .ins27-campo .ins27-sel{padding:7px 9px}
+.ins27-seg{display:flex;padding:3px;gap:2px;background:#E9EEF4;border-radius:8px} .ins27-seg button{border:1px solid transparent;background:none;border-radius:6px;padding:5px 15px;font:600 14px 'DM Sans',sans-serif;color:#43566B;cursor:pointer} .ins27-seg button[aria-pressed=true]{background:#fff;color:#142D43;border-color:#C6D3E0}
+.ins27-inds{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px} .ins27-ind{border:1px solid #C8D4DF;background:#fff;border-radius:7px;padding:5px 10px;font:600 14px 'DM Sans',sans-serif;color:#142D43;cursor:pointer;text-align:left} .ins27-ind b{font-size:17px;margin-right:2px} .ins27-ind small{font-size:13px;font-weight:500;color:#AC2922;margin-left:3px} .ins27-ind:disabled{cursor:default;color:#50657A;background:#F6F8FA}
+.ins27-ind[aria-pressed=true]{background:#E4EEF9;border-color:#446689} .ins27-ind[aria-pressed=true]::after{content:" ×"} .ins27-ind-over b,.ins27-ind-full b{color:#AC2922} .ins27-ind-check b{color:#884900}
+.ins27-ayuda{font-size:13.5px;color:#50657A;margin-bottom:8px}
+.ins27-vt{font-size:17px;font-weight:700}
+.ins27-e-ok{color:#08634F;font-weight:600} .ins27-e-lleno{color:#AC2922;font-weight:700} .ins27-e-val{color:#884900;font-weight:700} .ins27-e-no{color:#AC2922;font-weight:700}
+.ins27-nota{margin-top:10px;font-size:14.5px;color:#92400E}
+.ins27-aviso{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--rs);font-weight:700;font-size:15px} .ins27-aviso.ins27-t-val{color:#92400E}
+.ins27-v3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:16px 0;font-size:14px} .ins27-v3 b{display:block;font-size:28px;line-height:1.2}
+.ins27-chk{display:flex;align-items:center;gap:10px;font-size:15px;padding:10px 0;border-top:1px solid var(--bdr);cursor:pointer} .ins27-chk input{width:19px;height:19px;flex:none}
+.ins27-guia{max-width:860px;font-size:16px;line-height:1.5} .ins27-guia h3{font-size:18px;margin:22px 0 6px} .ins27-guia h3:first-child{margin-top:4px} .ins27-guia p{margin:2px 0 0;color:#4B4947}
+.ins27-guia ol{list-style:none;padding:0;margin:10px 0 0} .ins27-guia li{display:grid;grid-template-columns:120px 1fr auto;gap:14px;padding:12px 10px;border-top:1px solid var(--bdr)} .ins27-guia li b{font-size:17px} .ins27-gh{font-weight:600;font-variant-numeric:tabular-nums} .ins27-guia li>span{color:var(--tx2);white-space:nowrap} .ins27-gl{background:#F8F6FF;box-shadow:inset 5px 0 0 var(--pu)}
+.ins27-guia dl{display:grid;grid-template-columns:150px 1fr;margin:8px 0 0} .ins27-guia dt,.ins27-guia dd{margin:0;padding:8px 10px;border-top:1px solid var(--bdr)} .ins27-guia dt{font-weight:700}
+@media(max-width:700px){.ins27-vent th:first-child{width:142px} .ins27-vent th:first-child,.ins27-vent th:first-child *{white-space:normal} .ins27-vent thead th:first-child,.ins27-vent .ins27-ruta th,.ins27-vent tfoot th{padding-left:9px;padding-right:6px} .ins27-hora{white-space:normal} .ins27-hora i{display:block} .ins27-vent button:not(.btn){padding:7px 9px} .ins27-franja span{display:none} .ins27-campo{flex:1 1 40%;min-width:0} .ins27-campo:first-child{flex-basis:100%} .ins27-campo:not(:first-child)>span{display:none} .ins27-campo .ins27-sel{width:100%} .ins27-seg{flex:1} .ins27-seg button{flex:1;padding:7px 4px} .ins27-asig .sub-tabs{max-width:100%;overflow-x:auto} .ins27-asig .stab{white-space:nowrap} .ins27-vent{min-width:790px} .ins27-top{flex-wrap:wrap} .ins27-top .ins27-q{flex-basis:100%;max-width:none} .ins27-guia li{grid-template-columns:1fr auto} .ins27-gh{grid-column:1/-1} .ins27-guia dl{grid-template-columns:105px 1fr}}
 .ins27-vpanel{margin-top:12px;border:1px solid var(--bdrm);border-radius:var(--rs);padding:.7rem .85rem}
 .ins27-c-esp{background:var(--am-bg);color:#92400E} .ins27-c-obs{background:var(--bl-bg);color:var(--bl)}
 .ins27-c-nv{background:var(--rd-bg);color:var(--rd)} .ins27-c-ok{background:var(--gr-bg);color:var(--gr)}
@@ -10054,6 +10237,15 @@ document.body.insertAdjacentHTML('beforeend', `
     <button class="btn" onclick="INS27.cerrarConfirmar()">Cancelar</button>
     <button class="btn btn-p" onclick="INS27.guardarConfirmar()">Confirmar cupo</button>
   </div>
+</div>
+</div>
+<div class="overlay" id="movInsc27Val">
+<div class="modal" style="max-width:560px">
+  <h2>Validar recorrido</h2>
+  <div id="ins27ValBody"></div>
+  <div id="ins27ValErr" class="ins27-err" style="display:none"></div>
+  <div class="mact"><button class="btn" onclick="INS27.cerrarValidar()">Cancelar</button>
+    <button class="btn btn-p" onclick="INS27.guardarValidar()">Validar recorrido</button></div>
 </div>
 </div>
 <div class="overlay" id="movInsc27Sobre">
@@ -10134,8 +10326,12 @@ window.INS27 = {
   setAsigFiltro(v){ ST.fAsig = v; render(); }, cambiarSector,
   abrirSobrecupo, cerrarSobrecupo, sobreEspera, sobreObservacion, sobreForzar,
   abrirEspera, espTipo, cerrarEspera, guardarEspera, esperaSinCupo, ofrecerEspera, setAlternativo, asignarAlternativo,
-  verVentana(k, fid){ const igual = ST.fVen === k && ST.fVenF === (fid || ''); ST.fVen = igual ? '' : k; ST.fVenF = igual ? '' : (fid || ''); render(); },
-  setAsigFurgon, irEspera, setAsigVista(v){ ST.asigVista = v; render(); },
+  verVentana(k, fid){ const igual = ST.fVen === k && ST.fVenF === (fid || ''); ST.fVen = igual ? '' : k; ST.fVenF = igual ? '' : (fid || ''); render();
+    const p = document.querySelector('#v-insc27 .ins27-vpanel'); if(p) p.scrollIntoView({block:'nearest'}); },
+  verGuia(v){ ST.guia = !!v; render(); }, setIndicador, verSinFurgon, masFila(id){ ST.fMas = ST.fMas === id ? '' : id; render(); },
+  limpiarFiltros(){ ST.fA = {sec:'', jor:'', cur:''}; render(); },
+  abrirValidar, cerrarValidar, guardarValidar, quitarValidacion,
+  setAsigFurgon, irEspera, setAsigVista(v){ ST.asigVista = v === 'todos' ? 'asignar' : v; if(v === 'asignar') ST.fAsig = 'res'; if(v === 'todos') ST.fAsig = ''; render(); },
   pedirNoContinua, cerrarNoContinua, guardarNoContinua, devolverNoContinua, abrirSeguimiento, verSinRenovarCurso,
   setFiltro(g, c, v){ ST[g][c] = v; render(); },
   setTab(t){ ST.tab = t; render(); },
@@ -10143,7 +10339,7 @@ window.INS27 = {
   setEstadoFiltro(s){ ST.fEstado = s; render(); },
   // solo para pruebas / diagnóstico
   _t: {norm, apellidos, cursoSiguiente, rutValido, rutFormato, telValido, motivoProbable, telefonosWA, construirMensaje, deuda2026,
-       tramosDe, calcVence, tierDe, deudaFamilia, ocupacion, estadoVent, cabe, alumnosVent, listaEspera, plazoGeneral, ST}
+       tramosDe, calcVence, tierDe, deudaFamilia, ocupacion, estadoVent, estadoTabla, cabe, alumnosVent, porResolver, listaEspera, plazoGeneral, ST}
 };
 
 })();
