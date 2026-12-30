@@ -8914,11 +8914,10 @@ function txtEstado(r){
   if(r.est === 'no') return `<span class="ins27-e-no">⚠ Sobrecupo · ${-r.libres}</span>`;
   return r.libres === 0 ? '<span class="ins27-e-lleno">Lleno</span>' : `<span class="ins27-e-ok"><b>${r.libres}</b> disponible${r.libres === 1 ? '' : 's'}</span>`;
 }
-// Franjas de la matriz. 4 y 5 van juntas porque son un mismo recorrido
+// Franjas de la matriz: tres ventanas por jornada. 4 y 5 son un mismo recorrido y comparten asientos
 const FRANJAS = [
-  {t:'Mañana', d:'Entrada al colegio', ks:['v1', 'v2'], jor:['Mañana']},
-  {t:'Recorrido compartido', d:'Salida de la mañana y entrada de prebásica de la tarde, en el mismo furgón', ks:['v4', 'v5'], jor:['Mañana', 'Tarde']},
-  {t:'Tarde', d:'Entrada al colegio y salida a casa', ks:['v3', 'v6'], jor:['Tarde']}
+  {t:'Mañana', d:'Entrada al colegio y salida a casa', ks:['v1', 'v2', 'v4'], jor:['Mañana']},
+  {t:'Tarde', d:'Entrada al colegio y salida a casa', ks:['v3', 'v5', 'v6'], jor:['Tarde']}
 ];
 const NOTA_VENT = {v2:'Un solo furgón para todo Cauquenes', v5:'Llegada antes de las 13:40'};
 const franjasVisibles = () => FRANJAS.filter(fr => !ST.fA.jor || fr.jor.includes(ST.fA.jor));
@@ -8966,45 +8965,66 @@ function verSinFurgon(){
   const l = document.querySelector('#v-insc27 .ins27-lista'); if(l) l.scrollIntoView({block:'center'});
 }
 const claseEstado = r => r.est === 'no' ? 'ins27-t-no' : r.est === 'validar' ? 'ins27-t-val' : (r.est === 'ok' && r.libres === 0) ? 'ins27-t-lleno' : '';
+// Resumen de cada ventana. Solo suma lo que ya informa cada celda
+function balanceVent(k, fs, occ){
+  const cs = fs.filter(f => participa(f, k)).map(f => estadoCelda(f, occ, k));
+  const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const sobre = cs.filter(c => c.est === 'no').reduce((t, c) => t - c.libres, 0);
+  const sinf = alumnosVent(k, '').length, det = [];
+  let tit;
+  if(k === 'v2' && !furgonV2()) tit = '<span class="ins27-e-val">Falta definir furgón</span>';
+  else if(k === 'v5' && !sobre){ tit = '<span class="ins27-comp">↔ Comparte asientos</span>'; det.push('con la salida de 13:00'); }
+  else{
+    const lib = cs.filter(c => c.est === 'ok').reduce((t, c) => t + c.libres, 0), val = cs.filter(c => c.est === 'validar').length;
+    const sinc = cs.filter(c => c.est === 'sincap').length, falta = cs.reduce((t, c) => t + c.n - c.cap, 0);
+    if(sobre){
+      tit = `<span class="ins27-e-no">⚠ ${sobre} sobre cupo</span>`;
+      det.push(lib ? pl(lib, 'disponible', 'disponibles') + ' en otros' : 'Sin espacio en otros');
+      if(!sinc && falta > 0) det.push(`<b>${falta === 1 ? 'Falta 1 asiento' : `Faltan ${falta} asientos`}</b>`);
+    }else if(lib) tit = `<span class="ins27-e-ok">${pl(lib, 'disponible', 'disponibles')}</span>`;
+    else tit = val ? '<span class="ins27-e-val">Por validar</span>' : sinc ? '<span class="ins27-e-val">Faltan asientos por definir</span>' : cs.some(c => c.est === 'validado') ? '<span class="ins27-e-ok">✓ Validado</span>' : '<span class="ins27-e-lleno">Sin disponibles</span>';
+    if(val && (sobre || lib)) det.push(pl(val, 'furgón', 'furgones') + ' por validar');
+    if(sinc && (sobre || lib)) det.push(pl(sinc, 'furgón', 'furgones') + ' sin asientos definidos');
+  }
+  if(k === 'v2' && furgonV2()) det.push('Solo ' + e(furgonV2().nombre));
+  if(sinf) det.push(pl(sinf, 'alumno', 'alumnos') + ' sin furgón');
+  return `<td class="ins27-bal" data-bal="${k}"><div class="ins27-est">${tit}</div>${det.map(d => `<div class="ins27-rec">${d}</div>`).join('')}</td>`;
+}
 function tableroVentanas(fs, occ){
   if(!fs.length) return '';
-  const f2 = furgonV2(), nc = fs.length;
+  const f2 = furgonV2(), nc = fs.length, con = ST.fInd ? new Set(hallazgos(ST.fInd, fs, occ).map(x => x.k)) : null;
+  const seVe = k => ventVisible(k) && (!con || con.has(k));
   const boton = (k, fid, txt) => `<button onclick="INS27.verVentana('${k}','${fid}')" title="Ver alumnos">${txt}</button>`;
   const celda = (v, f) => {
-    if(!participa(f, v.k)) return '<td class="ins27-na">No aplica</td>';
+    if(!participa(f, v.k)) return `<td class="ins27-na">${f2 ? 'Va en ' + e(f2.nombre) : 'No aplica'}</td>`;
     const r = estadoCelda(f, occ, v.k), sel = ST.fVen === v.k && ST.fVenF === f.id ? 'ins27-t-sel' : '';
     const est = r.est === 'par' ? '<span class="ins27-sub">Recorrido con sobrecupo</span>' : txtEstado(r);
-    return `<td class="ins27-celda ${claseEstado(r)} ${sel}" data-celda="${v.k}|${e(f.nombre)}">${boton(v.k, f.id, `<span class="ins27-oc"><b>${r.n}</b> / ${r.cap || '—'}</span><span class="ins27-est">${est}</span>`)}</td>`;
+    const otro = v.k === 'v4' ? occ[f.id].v5 : v.k === 'v5' ? occ[f.id].v4 : 0;
+    const par = v.k === 'v4' ? (otro ? `${otro === 1 ? 'Entra' : 'Entran'} ${otro}` : '') : v.k === 'v5' ? (otro ? `${otro === 1 ? 'Baja' : 'Bajan'} ${otro}` : '') : '';
+    const pie = v.k === 'v4' || (v.k === 'v5' && !seVe('v4')) ? ruta(f) : '';
+    return `<td class="ins27-celda ${claseEstado(r)} ${sel}" data-celda="${v.k}|${e(f.nombre)}">${boton(v.k, f.id, `<span class="ins27-oc"><b>${r.n}</b> / ${r.cap || '—'}</span><span class="ins27-est">${est}</span>${par ? `<span class="ins27-comp">↔ ${par}</span>` : ''}`)}${pie}</td>`;
   };
   const fila = v => {
     let cel = fs.map(f => celda(v, f)).join('');
     if(v.k === 'v2' && !f2) cel = `<td colspan="${nc}" class="ins27-vdef"><b>${alumnosVent('v2', '_v2').length}</b> asignados · Falta indicar qué furgón hace esta ventana. <a href="#" onclick="INS27.abrirConfigAsig();return false">Definir</a></td>`;
     return `<tr class="ins27-f-${v.k}"><th scope="row">${boton(v.k, '', `<span class="ins27-hora"><i>${SENTIDO[v.s]}</i> ${e(v.h)}</span>
-      <span class="ins27-rec">${v.n}. ${e(v.t)}</span>${NOTA_VENT[v.k] ? `<span class="ins27-rec">${NOTA_VENT[v.k]}</span>` : ''}`)}</th>${cel}</tr>`;
+      <span class="ins27-rec">${v.n}. ${e(v.t)} </span><span class="ins27-rec ins27-tot">${alumnosVent(v.k).length} alumno${alumnosVent(v.k).length === 1 ? '' : 's'}</span>${NOTA_VENT[v.k] && !(v.k === 'v2' && f2) ? `<span class="ins27-rec">${NOTA_VENT[v.k]}</span>` : ''}`)}</th>${balanceVent(v.k, fs, occ)}${cel}</tr>`;
   };
-  // Pie del recorrido 4 + 5: validación por furgón
+  // Validación del recorrido 4 + 5, dentro de la celda de la salida de 13:00
   const ruta = f => {
     const a = estadoTabla(f, occ, 'v4'), b = estadoTabla(f, occ, 'v5');
-    if(a.est !== 'no' && b.est !== 'no'){
-      if(a.est === 'validar') return `<td><button class="btn ins27-bval" onclick="INS27.abrirValidar('${f.id}')">Validar recorrido</button></td>`;
-      const v = a.est === 'validado' ? valida45(f) : null;
-      if(v) return `<td title="${e(v.nota || '')}"><span class="ins27-sub">${e(v.por)} · ${e(fechaHora(v.en))}</span></td>`;
-    }
-    return '<td><span class="ins27-sub">Capacidad compartida</span></td>';
+    if(a.est === 'no' || b.est === 'no') return '';
+    if(a.est === 'validar') return `<div class="ins27-val"><button class="btn ins27-bval" onclick="INS27.abrirValidar('${f.id}')">Validar recorrido</button></div>`;
+    const v = a.est === 'validado' ? valida45(f) : null;
+    return v ? `<div class="ins27-val ins27-sub" title="${e(v.nota || '')}">${e(v.por)} · ${e(fechaHora(v.en))}</div>` : '';
   };
-  const con = ST.fInd ? new Set(hallazgos(ST.fInd, fs, occ).map(x => x.k)) : null;
-  const cuerpo = franjasVisibles().filter(fr => !con || fr.ks.some(k => con.has(k))).map(fr => {
-    const comp = fr.ks.includes('v4');
-    const ks = comp ? fr.ks : fr.ks.filter(k => !con || con.has(k));
-    return `<tr class="ins27-franja"><th colspan="${nc + 1}"><div><b>${fr.t}</b> <span>${fr.d}</span></div></th></tr>
-      ${ks.map(k => fila(VENTANAS.find(v => v.k === k))).join('')}
-      ${comp ? `<tr class="ins27-ruta"><th scope="row">Mismo furgón · 4 + 5</th>${fs.map(ruta).join('')}</tr>` : ''}`;
-  }).join('');
-  return `<div class="ins27-marco"><table class="ins27-vent"><thead><tr><th scope="col">Ventana horaria<div class="ins27-asi">Ocupados / asientos</div></th>
+  const cuerpo = franjasVisibles().filter(fr => fr.ks.some(seVe)).map(fr => `<tr class="ins27-franja"><th colspan="${nc + 2}"><div><b>${fr.t}</b> <span>${fr.d}</span></div></th></tr>
+      ${fr.ks.filter(seVe).map(k => fila(VENTANAS.find(v => v.k === k))).join('')}`).join('');
+  return `<div class="ins27-marco"><table class="ins27-vent"><thead><tr><th scope="col">Ventana horaria<div class="ins27-asi">Sentido, nivel y alumnos</div></th><th scope="col" class="ins27-balh">Balance<div class="ins27-asi">Por ventana</div></th>
     ${fs.map(f => `<th scope="col" class="${ST.fAF === f.id ? 'ins27-t-sel' : ''} ${ST.fA.sec && (f.sectores || []).includes(ST.fA.sec) ? 'ins27-t-sec' : ''}"><button onclick="INS27.setAsigFurgon('${f.id}')" title="Ver solo este furgón en la lista de abajo"><span class="ins27-fnom">${e(f.nombre)}</span>
       <span class="ins27-fsec">${e(txtSectores(f))}</span> <span class="ins27-asi">· ${Number(f.asientos) || '?'} asientos</span></button></th>`).join('')}</tr></thead>
-    <tbody>${cuerpo || `<tr><td colspan="${nc + 1}" class="ins27-na">Nada con ese indicador en esta jornada. <a href="#" onclick="INS27.setIndicador('');return false">Ver todas las ventanas</a></td></tr>`}</tbody>
-    <tfoot><tr><th scope="row">En lista de espera</th>${fs.map(f => pieFurgon(f, occ)).join('')}</tr></tfoot></table></div>`;
+    <tbody>${cuerpo || `<tr><td colspan="${nc + 2}" class="ins27-na">Nada con ese indicador en esta jornada. <a href="#" onclick="INS27.setIndicador('');return false">Ver todas las ventanas</a></td></tr>`}</tbody>
+    <tfoot><tr><th scope="row">En lista de espera</th><td class="ins27-bal"><b>${fs.reduce((t, f) => t + listaEspera(f.id).length, 0)}</b> en total</td>${fs.map(f => pieFurgon(f, occ)).join('')}</tr></tfoot></table></div>`;
 }
 function pieFurgon(f, occ){
   const esp = listaEspera(f.id);
@@ -9032,6 +9052,7 @@ function guiaHtml(fs){
     <dt><span class="ins27-e-no">⚠ Sobrecupo · 2</span></dt><dd>Hay 2 alumnos más que asientos. Hay que moverlos.</dd>
     <dt><span class="ins27-e-val">Por validar</span></dt><dd>Entre los que bajan y los que suben hay más alumnos que asientos. Puede funcionar si bajan algunos antes: alguien debe revisar el recorrido.</dd>
     <dt><span class="ins27-e-ok">✓ Validado</span></dt><dd>Alguien ya revisó ese recorrido y funciona con esos alumnos. Para sumar otro, hay que revisarlo de nuevo.</dd></dl>
+  <h3>Cómo está ordenada</h3><p>Arriba van las tres ventanas de la mañana (1, 2 y 4) y abajo las tres de la tarde (3, 5 y 6). La columna Balance resume cada ventana: cuántos sobran y cuánto espacio queda en los otros furgones. La 4 y la 5 son el mismo viaje, por eso comparten asientos y llevan el signo ↔.</p>
   <h3>Un ejemplo</h3><p>Un alumno de 3°A con servicio completo aparece en la 1, cuando entra, y en la 4, cuando vuelve a casa. Es el mismo niño, por eso las filas no se suman. Para darle cupo debe haber espacio en las dos.</p></div>`;
 }
 // Alumnos de una ventana (se abre al tocar una celda)
@@ -9942,21 +9963,19 @@ body.mv-tel #content{padding:calc(10px + env(safe-area-inset-top)) 14px calc(92p
 body.mv-tel .mv2-nav{position:fixed;left:0;right:0;bottom:0;z-index:50;margin:0;border-radius:0;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 body.mv-fuera #main{padding-top:env(safe-area-inset-top)} body.mv-fuera #mv-volver{display:block;position:fixed;right:12px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:998;border:0;border-radius:24px;background:#142D43;color:#fff;font:600 15px 'DM Sans',sans-serif;padding:12px 18px;box-shadow:0 3px 12px rgba(0,0,0,.3)}
 .ins27-marco{overflow-x:auto;border:1px solid #DAE2EA;border-radius:10px;background:#fff}
-.ins27-vent{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:900px;color:#142D43;font-variant-numeric:tabular-nums}
+.ins27-vent{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:1000px;color:#142D43;font-variant-numeric:tabular-nums}
 .ins27-vent th,.ins27-vent td{border:solid #DAE2EA;border-width:0 1px 1px 0;text-align:left;vertical-align:middle;background:#fff;color:inherit;text-transform:none;letter-spacing:normal;padding:0;font-size:14px;font-weight:400}
 .ins27-vent tr>:last-child{border-right:0} .ins27-vent tfoot tr>*{border-bottom:0;border-top:1px solid #B9C7D5;background:#F9FBFD}
-.ins27-vent th:first-child{position:sticky;left:0;z-index:1;width:23%}
+.ins27-vent th:first-child{position:sticky;left:0;z-index:1;width:20%} .ins27-vent .ins27-balh{width:16%;padding:8px 13px;font-size:16px;font-weight:700} .ins27-vent td.ins27-bal{padding:7px 13px;background:#FAFBFD} .ins27-vent .ins27-bal .ins27-rec b{font-weight:600;color:#AC2922} .ins27-comp{display:block;font-size:13.5px;font-weight:600;color:#245879;line-height:1.3} .ins27-bal .ins27-comp{font-size:15.5px} .ins27-val{padding:0 13px 8px} .ins27-tot{font-weight:600;color:#142D43}
 .ins27-vent button:not(.btn){all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;padding:7px 13px} .ins27-vent button:not(.btn):focus-visible,.ins27-seg button:focus-visible,.ins27-ind:focus-visible{outline:3px solid #176DD2!important;outline-offset:-2px}
 .ins27-vent tbody button:not(.btn):hover{background:#163C5A0D}
 .ins27-vent thead th{border-bottom-color:#B9C7D5} .ins27-vent thead th:first-child{padding:8px 13px;font-size:16px;font-weight:700}
 .ins27-vent thead th,.ins27-vent thead th button{white-space:normal;overflow-wrap:anywhere} .ins27-fnom{display:block;font-size:17.5px;font-weight:700;line-height:1.25} .ins27-fsec{font-size:15.5px;font-weight:600;color:#305777} .ins27-asi{font-size:13px;font-weight:400;color:#50657A;white-space:nowrap}
 .ins27-vent thead th.ins27-t-sec{background:#E8F1F8;box-shadow:inset 0 3px #355B7F}
 .ins27-vent .ins27-franja th{position:static;background:#E8EFF6;padding:4px 13px;color:#263F5D} .ins27-franja div{position:sticky;left:13px;width:fit-content} .ins27-franja b{font-size:15px} .ins27-franja span{font-size:13px;margin-left:6px}
-.ins27-hora{display:block;font-size:15.5px;font-weight:700;white-space:nowrap} .ins27-hora i{font-style:normal;font-weight:600;color:#245879;margin-right:3px} .ins27-rec{display:block;font-size:13.5px;color:#50657A;line-height:1.3}
+.ins27-hora{display:block;font-size:15.5px;font-weight:700;white-space:nowrap} .ins27-hora i{font-style:normal;font-weight:600;color:#245879;margin-right:3px} .ins27-rec{display:block;white-space:normal;font-size:13.5px;color:#50657A;line-height:1.3}
 .ins27-oc{display:block;font-size:15px;color:#50657A;line-height:1.2} .ins27-oc b{font-size:21px;font-weight:700;color:#142D43} .ins27-est{display:block;font-size:15.5px;line-height:1.3} .ins27-est .ins27-e-ok b{font-size:18px}
 .ins27-vent td.ins27-na{color:#50657A;background:#F6F8FA;text-align:center;font-size:13.5px;padding:10px} .ins27-vent td.ins27-vdef{padding:10px 13px;background:#FFF6DF;font-size:14.5px}
-.ins27-vent .ins27-f-v4>*{border-bottom:1px dashed #B0BFD0} .ins27-vent .ins27-f-v5>*{border-bottom:0} .ins27-vent .ins27-f-v4 th,.ins27-vent .ins27-f-v5 th,.ins27-vent .ins27-ruta th{background:#F2F6FA}
-.ins27-vent .ins27-ruta th{padding:5px 13px;font-weight:600;font-size:13.5px} .ins27-vent .ins27-ruta td{padding:5px 13px;background:#F9FBFD}
 .ins27-asig .ins27-bval{background:#FFFDF7;border:1px solid #C68B2A;color:#774200;font-weight:700;padding:5px 12px}
 .ins27-vent td.ins27-t-lleno{background:#FFF0EE} .ins27-vent td.ins27-t-val,.ins27-t-val{background:#FFF6DF} .ins27-vent td.ins27-t-no{background:#FFE1DD;box-shadow:inset 5px 0 #AC2922} .ins27-t-ok{background:var(--gr-bg);color:#166534} .ins27-vent .ins27-t-sel{box-shadow:inset 0 0 0 2px #176DD2!important}
 .ins27-vent tfoot th{padding:9px 13px;font-weight:700;font-size:15px} .ins27-pie{display:flex;align-items:center;gap:8px;padding:6px 13px;font-size:13.5px} .ins27-pie>span{font-size:19px;font-weight:700} .ins27-vent .ins27-pie>span button{padding:2px 6px;text-decoration:underline;text-underline-offset:3px}
@@ -9974,7 +9993,7 @@ body.mv-fuera #main{padding-top:env(safe-area-inset-top)} body.mv-fuera #mv-volv
 .ins27-guia{max-width:860px;font-size:16px;line-height:1.5} .ins27-guia h3{font-size:18px;margin:22px 0 6px} .ins27-guia h3:first-child{margin-top:4px} .ins27-guia p{margin:2px 0 0;color:#4B4947}
 .ins27-guia ol{list-style:none;padding:0;margin:10px 0 0} .ins27-guia li{display:grid;grid-template-columns:120px 1fr auto;gap:14px;padding:12px 10px;border-top:1px solid var(--bdr)} .ins27-guia li b{font-size:17px} .ins27-gh{font-weight:600;font-variant-numeric:tabular-nums} .ins27-guia li>span{color:var(--tx2);white-space:nowrap} .ins27-gl{background:#F8F6FF;box-shadow:inset 5px 0 0 var(--pu)}
 .ins27-guia dl{display:grid;grid-template-columns:150px 1fr;margin:8px 0 0} .ins27-guia dt,.ins27-guia dd{margin:0;padding:8px 10px;border-top:1px solid var(--bdr)} .ins27-guia dt{font-weight:700}
-@media(max-width:700px){.ins27-vent th:first-child{width:142px} .ins27-vent th:first-child,.ins27-vent th:first-child *{white-space:normal} .ins27-vent thead th:first-child,.ins27-vent .ins27-ruta th,.ins27-vent tfoot th{padding-left:9px;padding-right:6px} .ins27-hora{white-space:normal} .ins27-hora i{display:block} .ins27-vent button:not(.btn){padding:7px 9px} .ins27-franja span{display:none} .ins27-campo{flex:1 1 40%;min-width:0} .ins27-campo:first-child{flex-basis:100%} .ins27-campo:not(:first-child)>span{display:none} .ins27-campo .ins27-sel{width:100%} .ins27-seg{flex:1} .ins27-seg button{flex:1;padding:7px 4px} .ins27-asig .sub-tabs{max-width:100%;overflow-x:auto} .ins27-asig .stab{white-space:nowrap} .ins27-vent{min-width:790px} .ins27-top{flex-wrap:wrap} .ins27-top .ins27-q{flex-basis:100%;max-width:none} .ins27-guia li{grid-template-columns:1fr auto} .ins27-gh{grid-column:1/-1} .ins27-guia dl{grid-template-columns:105px 1fr}}
+@media(max-width:700px){.ins27-vent th:first-child{width:142px} .ins27-vent th:first-child,.ins27-vent th:first-child *{white-space:normal} .ins27-vent thead th:first-child,.ins27-vent tfoot th{padding-left:9px;padding-right:6px} .ins27-hora{white-space:normal} .ins27-hora i{display:block} .ins27-vent button:not(.btn){padding:7px 9px} .ins27-franja span{display:none} .ins27-campo{flex:1 1 40%;min-width:0} .ins27-campo:first-child{flex-basis:100%} .ins27-campo:not(:first-child)>span{display:none} .ins27-campo .ins27-sel{width:100%} .ins27-seg{flex:1} .ins27-seg button{flex:1;padding:7px 4px} .ins27-asig .sub-tabs{max-width:100%;overflow-x:auto} .ins27-asig .stab{white-space:nowrap} .ins27-vent{min-width:790px} .ins27-top{flex-wrap:wrap} .ins27-top .ins27-q{flex-basis:100%;max-width:none} .ins27-guia li{grid-template-columns:1fr auto} .ins27-gh{grid-column:1/-1} .ins27-guia dl{grid-template-columns:105px 1fr}}
 .ins27-vpanel{margin-top:12px;border:1px solid var(--bdrm);border-radius:var(--rs);padding:.7rem .85rem}
 .ins27-c-esp{background:var(--am-bg);color:#92400E} .ins27-c-obs{background:var(--bl-bg);color:var(--bl)}
 .ins27-c-nv{background:var(--rd-bg);color:var(--rd)} .ins27-c-ok{background:var(--gr-bg);color:var(--gr)}
@@ -10249,7 +10268,7 @@ function mvFurgonesHtml(){
   const f = fs.find(x => x.id === MV.fur) || fs[0], occ = ocupacion(), esp = listaEspera(f.id).length;
   return `<h2>Furgones</h2><div class="mv2-ops mv2-fur" role="group">${fs.map(x => `<button aria-pressed="${x === f}" onclick="INS27.mv.elegir('fur','${x.id}')">${e(x.nombre)}</button>`).join('')}</div>
     <div class="mv2-card"><div class="mv2-tit">${e(f.nombre)}</div><div class="mv2-gris">${e(txtSectores(f))} · ${Number(f.asientos) || '?'} asientos</div>
-    <div class="mv2-det">${['v1', 'v2', 'v4', 'v5', 'v3', 'v6'].map(k => mvFilaVent(f, occ, k)).join('')}<div><span><b>En lista de espera</b></span><span><b>${esp}</b></span></div></div></div>
+    <div class="mv2-det">${['v1', 'v2', 'v4', 'v3', 'v5', 'v6'].map(k => mvFilaVent(f, occ, k)).join('')}<div><span><b>En lista de espera</b></span><span><b>${esp}</b></span></div></div></div>
     <div class="mv2-pie">La salida y la entrada de 13:00 a 14:00 comparten asientos.</div>`;
 }
 function mvPintar(){
